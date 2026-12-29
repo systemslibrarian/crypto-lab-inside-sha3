@@ -59,7 +59,7 @@ These facts were computed with a separate Python implementation whose digests ma
 
 ### Steps, in order: theta, rho, pi, chi, iota
 
-- Theta: `C[x]` is the XOR of five lanes in column `x`. Then `A[x,y] ^= C[x-1] ^ rot(C[x+1], 1)`.
+- Theta: `C[x]` is the XOR of the five lanes in column `x`. Then `A[x,y] ^= C[x-1] ^ rot(C[x+1], 1)`.
 - Rho offsets for lanes 0 to 24: `0, 1, 62, 28, 27, 36, 44, 6, 55, 20, 3, 10, 43, 25, 39, 41, 45, 15, 21, 8, 18, 2, 61, 56, 14`
 - Pi: `(x, y)` moves to `(y, 2x + 3y mod 5)`.
 - Chi: `A[x,y] = B[x,y] ^ (~B[x+1,y] & B[x+2,y])`.
