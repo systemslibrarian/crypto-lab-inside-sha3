@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { RHO_OFFSETS } from './keccak';
-import { highlightBox, sourceForDestination } from './scene';
+import { highlightBox, sourceForDestination, thetaGuideBoxes, thetaGuideForBit } from './scene';
 
 describe('action animation geometry', () => {
   it('uses the exact inverse rho and pi mappings for every lane and depth', () => {
@@ -33,5 +33,25 @@ describe('action animation geometry', () => {
     const slice = highlightBox({ kind: 'slice', index: 63 });
     expect(slice.dimensions.toArray()).toEqual([5.25, 5.25, 1.05]);
     expect(slice.center.toArray()).toEqual([0, 0, 33.075]);
+  });
+
+  it('marks the original bit, its parity column and both theta destination columns', () => {
+    const guide = thetaGuideForBit(0);
+    expect(guide).toEqual({ bit: 0, sourceX: 0, directX: 4, rotatedX: 1, z: 0, rotatedZ: 1 });
+    const boxes = thetaGuideBoxes(guide);
+    expect(boxes).toHaveLength(4);
+    expect(boxes.map((box) => box.stage)).toEqual([0, 0, 1, 2]);
+    expect(boxes[0].center.toArray()).toEqual([-2.1, 2.1, -33.075]);
+    expect(boxes[1].center.toArray()).toEqual([-2.1, 0, -33.075]);
+    expect(boxes[2].center.toArray()).toEqual([2.1, 0, -33.075]);
+    expect(boxes[3].center.toArray()).toEqual([-1.05, 0, -32.025]);
+    for (const box of boxes.slice(1)) expect(box.dimensions.toArray()).toEqual([1.05, 5.25, 1.05]);
+  });
+
+  it('wraps the rotated theta destination from depth 63 to depth 0', () => {
+    const guide = thetaGuideForBit(63);
+    expect(guide.rotatedZ).toBe(0);
+    expect(thetaGuideBoxes(guide)[3].center.z).toBe(-33.075);
+    expect(() => thetaGuideForBit(1600)).toThrow(RangeError);
   });
 });
