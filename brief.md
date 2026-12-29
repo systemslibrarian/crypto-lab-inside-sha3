@@ -59,7 +59,7 @@ These facts were computed with a separate Python implementation whose digests ma
 
 ### Steps, in order: theta, rho, pi, chi, iota
 
-- Theta: `C[x]` is the XOR of the five lanes in column `x`. Then `A[x,y] ^= C[x-1] ^ rot(C[x+1], 1)`.
+- Theta: `C[x]` is the XOR of five lanes in column `x`. Then `A[x,y] ^= C[x-1] ^ rot(C[x+1], 1)`.
 - Rho offsets for lanes 0 to 24: `0, 1, 62, 28, 27, 36, 44, 6, 55, 20, 3, 10, 43, 25, 39, 41, 45, 15, 21, 8, 18, 2, 61, 56, 14`
 - Pi: `(x, y)` moves to `(y, 2x + 3y mod 5)`.
 - Chi: `A[x,y] = B[x,y] ^ (~B[x+1,y] & B[x+2,y])`.
@@ -163,3 +163,16 @@ Confirm each URL loads: KMAC Gate, Hash Zoo, Babel Hash, Random Planes.
 3. Those four views as screenshots.
 4. Your proposed accent and emoji.
 5. Anything in this brief you could not do, or believe is wrong.
+
+## Revision addendum: verified interaction and experiment fixtures
+
+The live-page review requested a beside-the-block workspace, concealed rho prediction, view-dependent axes, staged theta-column guides, a parity-cancellation experiment, a changed-bits-by-round chart, clearer unchanged cubes and student-facing wording. The original cryptographic requirements above remain in force.
+
+Additional expected values for the revision tests:
+
+- Default theta guide for bit 0: source x=0, direct destination x=4, rotated destination x=1, source z=0 and rotated z=1. Rotation at depth 63 wraps to depth 0.
+- A same-parity-column pair consists of two different bits with equal x and z in different lanes; merely sharing displayed x is insufficient.
+- Parity experiment: flip starting-state bits 10 and 330. They share x=0 and depth 10 in different lanes, so their parity contributions cancel. The difference remains two bits after every enabled step of round 1. Changed bits after completed rounds 1–5 are `2, 42, 534, 822, 791`.
+- These parity values were independently cross-checked with a separate integer-lane Python implementation. Draft review values `548` and `816` did not reproduce and must not be used.
+- The chart contains 24 values for each of real SHA-3, theta off and the parity pair. It describes diffusion only and does not prove security.
+- Before the student answers “Is it mixed?”, every depth-count readout shows `? / 64` or omits the answer. After an answer, the default rho-off state reports `5 / 64` beside real SHA-3’s `64 / 64`; the camera does not turn automatically.

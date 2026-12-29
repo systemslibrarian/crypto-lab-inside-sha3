@@ -13,9 +13,9 @@ The engine uses 25 `BigUint64Array` lanes, a 136-byte SHA3-256 rate, SHA-3 domai
 ## Exhibits
 
 1. **Load & flip.** Inspect the loaded state in Bits view. Seventeen rate lanes are cyan and eight capacity lanes are amber. The capacity is not secret; message bytes simply do not touch it directly during absorption. Flip any selected message bit to begin two real runs and switch to Changes view.
-2. **Step inside.** Step backward or forward, play/pause, jump to a completed round, or run all 24 rounds. Counts after the default load and five first-round steps are `1, 11, 11, 11, 23, 23`. Final round counts and both digests are printed as text as well as drawn.
-3. **Break & turn.** Rho off after five rounds lights all 25 front positions but only five depth slices for the default flip. Record whether the front looks mixed, then manually choose Side: the application never auto-plays that reveal. Other flips use their measured counts rather than hard-coded `25` and `5` labels.
-4. **Other switches.** Theta off makes the change crawl. Chi off retains fast diffusion but identical final difference patterns across five test messages. Iota off preserves whole-block rotational symmetry. Pi off still spreads in this view; the page explicitly says this picture does not show a failure. Any disabled step labels the result **Not SHA-3: a step is switched off** and suppresses the known-answer badge.
+2. **Step inside.** On desktop the controls sit beside a sticky block; on phones the scene and playback controls stay compact and reachable. Step backward or forward, play/pause, jump to a completed round, or run all 24 rounds. Counts after the default load and five first-round steps are `1, 11, 11, 11, 23, 23`. Theta outlines the flipped bit, its source parity column and the two destination columns, making `1 + 5 + 5 = 11` visible in both renderers. Final round counts and both digests are printed as text as well as drawn.
+3. **Break & turn.** Rho off after five rounds lights all 25 front positions but only five depth slices for the default flip. The depth answer stays concealed until the student records whether the front looks mixed; the reveal then compares rho off’s five slices with real SHA-3’s 64. The student manually chooses Side: the application never auto-plays that reveal. Other flips use their measured counts rather than hard-coded `25` and `5` labels.
+4. **Other switches and experiments.** Theta off makes the change crawl. **Beat theta** flips bits 10 and 330 in the padded starting state: they share x=0 and depth 10 in different lanes, so their parity contributions cancel and the first five round counts are `2, 42, 534, 822, 791`. Chi off retains fast diffusion but a final difference pattern independent of the message for a fixed flipped bit. Iota off preserves whole-block rotational symmetry. Pi off still spreads in this view; the page explicitly says this picture does not show a failure. Any disabled step labels the result **Not SHA-3: a step is switched off** and suppresses the known-answer badge. A responsive SVG chart and complete 24-row table compare real SHA-3, theta off and the parity pair.
 5. **Explain.** Reveal why a front projection can hide a thin depth slab. Half the bits changing does not prove a hash is secure.
 
 SHAKE, cSHAKE, KMAC, multi-block message editing, collision attacks, speed comparisons and a Python Challenge panel are non-goals. A Challenge mounting seam remains in the source without adding a callout.
@@ -24,11 +24,11 @@ SHAKE, cSHAKE, KMAC, multi-block message editing, collision attacks, speed compa
 
 https://systemslibrarian.github.io/crypto-lab-inside-sha3/
 
-Use **Bits / Changes**, **Front / Side / Overview / Reset**, the **Turn the block** slider, and the zoom controls. Drag the state, or focus the canvas and use arrow keys, `F`, `S`, `Home`, `+` and `-`. Every operation also has a labelled button or form control. The layout supports touch at 360 px and has a complete Canvas 2D fallback.
+Use **Bits / Changes**, **Front / Side / Overview / Reset view**, the **Turn the block** slider, and the zoom controls. **Start over** resets the whole lab. Drag the state, or focus the canvas and use arrow keys, `F`, `S`, `Home`, `+` and `-`. Every operation also has a labelled button or form control. Axis labels follow the actual view, including y increasing downward. The layout supports touch at 360 px and has a complete Canvas 2D fallback.
 
 ## How to Run Locally
 
-Requires Node.js 22 or a compatible current Node release.
+Requires Node.js 22.12 or a compatible current Node release.
 
 ```sh
 npm ci
@@ -47,18 +47,18 @@ The Vite base is `/crypto-lab-inside-sha3/`. Playwright uses port `4269` and ver
 ## Build & Verify
 
 ```sh
-npm test                 # 19 Vitest engine, geometry and known-answer tests
+npm test                 # 27 Vitest engine, experiment, geometry and chart tests
 npm run mutations        # five concrete mechanism mutations, killed and restored
 npm run build            # reading consistency + TypeScript + Vite
 npx playwright install chromium
 npm run test:a11y        # 2 desktop/360px WCAG 2.1 A/AA gate runs
-npm run test:claims      # 10 digest, behaviour, claim and real-pixel tests
+npm run test:claims      # 15 digest, behaviour, claim and real-pixel tests
 npm run test:e2e         # 6 desktop + 6 mobile interaction tests
 ```
 
-The complete browser and engine suite is **43 passing tests**. The accessibility gate includes axe-core, arithmetic text and non-text contrast, generated-content checks, control names, reflow, keyboard-reachable scrollers, focus visibility and page errors. The browser configuration uses ANGLE/SwiftShader so the primary test run exercises real WebGL2 rather than silently passing through the fallback.
+The complete browser and engine suite is **56 passing tests**. The accessibility gate includes axe-core, arithmetic text and non-text contrast, generated-content checks, control names, reflow, keyboard-reachable scrollers, focus visibility and page errors. It scans the rho experiment both before and after the depth answer is revealed. The browser configuration uses ANGLE/SwiftShader so the primary test run exercises real WebGL2 rather than silently passing through the fallback.
 
-Known-answer fixtures include the empty message, `GOD IS LOVE`, `FOD IS LOVE`, 135 and 136 copies of `a`, and 200 bytes of `0xa3`. Other expected values are the supplied theta/pi coordinates, round-one counts, all five switch-off count tables, round-5/24 occupancy, 124 digest-bit difference, chi-off pattern invariance and iota-off symmetry. Expected values come from the independently supplied list in `brief.md`, not from implementation output.
+Known-answer fixtures include the empty message, `GOD IS LOVE`, `FOD IS LOVE`, 135 and 136 copies of `a`, and 200 bytes of `0xa3`. Other expected values are the supplied theta/pi coordinates, round-one counts, all five switch-off count tables, round-5/24 occupancy, 124 digest-bit difference, chi-off pattern invariance and iota-off symmetry. Revision fixtures add the theta-guide geometry, parity-column identity and the independently cross-checked parity-pair sequence `2, 42, 534, 822, 791`. Expected values come from the independently supplied and documented list in `brief.md`, not from implementation output.
 
 The claims suite reads actual canvas pixels at projected cube centres. It confirms that all 64 depths align in the orthographic Front view, that 25 positions are painted with rho off after five rounds, and that only five slices are painted from the Side. It does not treat the adjacent counters as proof of what was drawn.
 
@@ -74,9 +74,9 @@ Each must produce a source diff and changed production bundle, fail its named ow
 
 ## Rendering and Performance
 
-The WebGL path uses one `THREE.InstancedMesh` containing 1,600 cubes and an orthographic camera. The cube geometry has 19,200 triangles in total; an optional outline is a separate line object. Rho and pi animate their true inverse permutations, while theta, chi and iota emphasize changed cubes. Animation lasts 260 ms only after an action, is instantaneous under reduced motion, and there is no idle render loop.
+The WebGL path uses one `THREE.InstancedMesh` containing 1,600 cubes and an orthographic camera. The cube geometry has 19,200 triangles in total; optional part outlines and four staged theta guides are separate line objects. Rho and pi animate their true inverse permutations, while theta, chi and iota emphasize changed cubes. The theta guides reveal the flipped bit, source parity column, direct destination column and rotated destination column in sequence. Animation lasts 260 ms only after an action, is instantaneous under reduced motion, and there is no idle render loop.
 
-Canvas 2D fallback projects the same 1,600 bits through the same orthographic camera. Stepping, playback, switches, digests, outlines, camera controls and the front-to-side experiment remain available. The interface identifies which renderer is active without calling the fallback an instanced mesh.
+Canvas 2D fallback projects the same 1,600 bits and theta-guide boxes through the same orthographic camera. Stepping, playback, switches, digests, outlines, camera controls, prediction gating and the front-to-side experiment remain available. The interface identifies which renderer is active without calling the fallback an instanced mesh.
 
 ## Deployment
 
