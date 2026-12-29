@@ -22,7 +22,6 @@ jobs:
           echo "d2265f011e6fd5110eb6316c2569e54c12a2d73a9b4ddf6c2226533c0efda8b6  /tmp/inside-sha3-source.tar.xz" | sha256sum --check
           tar -xJf /tmp/inside-sha3-source.tar.xz -C "$GITHUB_WORKSPACE"
           rm -rf "$GITHUB_WORKSPACE/.bootstrap"
-          rm "$GITHUB_WORKSPACE/.github/workflows/bootstrap.yml"
       - name: Commit verified source directly to main
         run: |
           git config user.name "github-actions[bot]"
