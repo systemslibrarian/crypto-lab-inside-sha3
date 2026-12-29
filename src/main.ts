@@ -37,6 +37,8 @@ let staleInput = false;
 let currentTurn = 45;
 let mixedAnswer: 'yes' | 'no' | null = null;
 let activeExperiment: 'single' | 'parity' = 'single';
+let realTrace: TraceFrame[] | null = null;
+let rhoOwnsResult = true;
 
 function bitsFromState(state: KeccakState): Uint8Array {
   const bits = new Uint8Array(1600);
@@ -101,7 +103,12 @@ const scene = new Sha3Scene($<HTMLCanvasElement>('#sha3-canvas'), $('#viewport')
 });
 
 function rhoPredictionActive(): boolean {
-  return activeExperiment === 'single' && flipped && !switches.rho && frameIndex === 25 && !staleInput;
+  return activeExperiment === 'single' && flipped && !switches.rho && frameIndex > 0 && !staleInput;
+}
+
+/** The front is worth judging once five rounds are complete. */
+function rhoQuestionReady(): boolean {
+  return rhoPredictionActive() && frameIndex >= 25;
 }
 
 function depthConcealed(): boolean {
@@ -112,23 +119,31 @@ function updateViewText(): void {
   const difference = flipped && !staleInput ? trace[frameIndex].difference : null;
   const view = currentTurn === 0 ? 'Front' : currentTurn === 90 ? 'Side' : 'Angled';
   const predictingRho = rhoPredictionActive();
-  $('#prediction-controls').hidden = !predictingRho;
+  const questionReady = rhoQuestionReady();
+  $('#prediction-controls').hidden = !questionReady && !(predictingRho && mixedAnswer);
   $('#view-announcement').textContent = difference
     ? `${view} view · ${difference.positions} of 25 positions changed · ${depthConcealed() ? 'depth count hidden until you answer' : `${difference.slices} of 64 slices changed`}.`
     : `${view} view · load a message, then flip one bit to compare two runs.`;
-  const ready = predictingRho && currentTurn === 0;
+  const ready = questionReady && currentTurn === 0;
   for (const id of ['#mixed-yes', '#mixed-no']) $<HTMLButtonElement>(id).disabled = !ready;
+  let rhoResult: string | null = null;
   if (predictingRho && mixedAnswer) {
-    const realSlices = buildTrace(message, flippedBit, ALL_STEPS_ON)[25].difference.slices;
-    $('#front-finding').textContent = `Answer recorded. Real SHA-3: ${realSlices} of 64 slices. Rho off: ${difference?.slices ?? 0} of 64. Choose Side or move the slider yourself.`;
-    $('#workspace-result').textContent = `Answer recorded: ${mixedAnswer}. Real SHA-3: ${realSlices} of 64 slices; rho off: ${difference?.slices ?? 0}. Choose Side yourself.`;
-  } else if (predictingRho) {
+    realTrace ??= buildTrace(message, flippedBit, ALL_STEPS_ON);
+    const realSlices = realTrace[frameIndex].difference.slices;
+    const rhoOffSlices = trace[frameIndex].difference.slices;
+    $('#front-finding').textContent = `Answer recorded. Real SHA-3: ${realSlices} of 64 slices. Rho off: ${rhoOffSlices} of 64. Choose Side or move the slider yourself.`;
+    rhoResult = `Answer recorded: ${mixedAnswer}. Real SHA-3: ${realSlices} of 64 slices; rho off: ${rhoOffSlices}. Choose Side yourself.`;
+  } else if (questionReady) {
     $('#front-finding').textContent = currentTurn === 0
       ? `From the FRONT: ${difference?.positions ?? 0} of 25 positions show a change. The depth count is hidden until you answer.`
       : 'The depth count is still hidden until you record an answer from the Front. Nothing rotates automatically.';
-    $('#workspace-result').textContent = currentTurn === 0
-      ? 'Rho off is ready at round 5. Judge the Front before the depth count is revealed.'
-      : 'Rho off is ready at round 5. Return to Front to record your judgment; nothing rotates automatically.';
+    const place = frameIndex === 25 ? 'Rho off is ready at round 5.' : `Rho off is at round ${trace[frameIndex].round}.`;
+    rhoResult = currentTurn === 0
+      ? `${place} Judge the Front before the depth count is revealed.`
+      : `${place} Return to Front to record your judgment; nothing rotates automatically.`;
+  } else if (predictingRho) {
+    $('#front-finding').textContent = 'Rho is off, so the depth count is hidden until you answer. Jump to round 5, then judge the block from the Front.';
+    rhoResult = 'Rho off: the question opens once round 5 is complete.';
   } else if (staleInput) {
     $('#front-finding').textContent = 'The message has unapplied changes. Load it before starting another comparison.';
   } else if (!flipped) {
@@ -141,6 +156,7 @@ function updateViewText(): void {
       ? `Modified run: ${off.join(', ')} off. Step through the trace or run all 24 rounds. The result is not SHA-3.`
       : 'One message bit flipped. Step through the five Keccak moves or run all 24 rounds.';
   }
+  if (rhoResult && rhoOwnsResult) $('#workspace-result').textContent = rhoResult;
 }
 
 function renderFrame(animate = true): void {
@@ -178,7 +194,7 @@ function renderFrame(animate = true): void {
     const changed = flipMessageBit(message, flippedBit);
     $('#state-status').textContent = `Flipped bit ${flippedBit}: byte ${byteIndex} changed from ${formatByte(message[byteIndex])} to ${formatByte(changed[byteIndex])}. ${frame.difference.bits} changed bit; ${frame.difference.positions} of 25 positions; ${frame.difference.slices} of 64 slices.`;
   } else if (depthConcealed()) {
-    $('#state-status').textContent = `Round ${frame.round}, ${frame.step}: ${frame.difference.bits} changed bits; ${frame.difference.positions} of 25 positions; depth slices hidden until you record an answer.`;
+    $('#state-status').textContent = `Round ${frame.round}, ${frame.step}${frame.enabled ? '' : ' skipped'}: ${frame.difference.bits} changed bits; ${frame.difference.positions} of 25 positions; depth slices hidden until you record an answer.`;
   } else {
     $('#state-status').textContent = `Round ${frame.round}, ${frame.step}${frame.enabled ? '' : ' skipped'}: ${frame.difference.bits} changed bits; ${frame.difference.positions} of 25 positions; ${frame.difference.slices} of 64 slices.`;
   }
@@ -233,6 +249,8 @@ function rebuild(options: { keepFlip: boolean; frame?: number }): void {
   mode = flipped ? 'changes' : 'bits';
   frameIndex = options.frame ?? 0;
   trace = buildTrace(message, message.length ? flippedBit : null, switches);
+  realTrace = null;
+  rhoOwnsResult = true;
   renderFrame(false);
 }
 
@@ -313,7 +331,8 @@ function setExperiment(off: StepName, round: number): void {
     $('#theta-result').textContent = result;
     $('#workspace-result').textContent = result;
   }
-  if (off === 'rho') $('#workspace-result').textContent = 'Rho off is ready at round 5. Judge the Front before the depth count is revealed.';
+  // On a small screen the answers can start below the fold; the pinned block stays put.
+  if (off === 'rho') $('.prediction-buttons').scrollIntoView({ block: 'nearest' });
   if (off === 'pi') {
     const result = `Pi off after round 5: ${trace[25].difference.bits} changed bits. This view still spreads; it does not show a failure.`;
     $('#pi-result').textContent = result;
@@ -351,6 +370,7 @@ function compareChiPatterns(): void {
     ? `${patterns.size} unique final difference patterns across 5 messages with chi on.`
     : `${patterns.size} unique final difference pattern across 5 messages with chi off: all five are identical. For this fixed flipped bit, the pattern is independent of the message.`;
   $('#chi-result').textContent = result;
+  rhoOwnsResult = false;
   $('#workspace-result').textContent = result;
 }
 
@@ -360,6 +380,7 @@ function checkIotaSymmetry(): void {
     ? 'Equal: rotating every lane by 7 before all 24 rounds gives the same result as rotating after. Iota’s constants break this symmetry when switched on.'
     : 'Not equal: the round constants break the whole-block rotational symmetry.';
   $('#iota-result').textContent = result;
+  rhoOwnsResult = false;
   $('#workspace-result').textContent = result;
 }
 
@@ -409,6 +430,7 @@ function bindControls(): void {
   for (const answer of ['yes', 'no'] as const) {
     $(`#mixed-${answer}`).addEventListener('click', () => {
       mixedAnswer = answer;
+      rhoOwnsResult = true;
       $('#mixed-yes').setAttribute('aria-pressed', String(answer === 'yes'));
       $('#mixed-no').setAttribute('aria-pressed', String(answer === 'no'));
       $('#mixed-record').textContent = answer === 'yes'

@@ -245,6 +245,76 @@ test('the rho prediction hides every depth-count readout until an answer, then c
   await expect(page.locator('#workspace-result')).not.toContainText('Judge the Front before the depth count is revealed.');
 });
 
+test('the rho depth count stays hidden on every step until an answer, not only at round 5', async ({ page }) => {
+  await boot(page, 'dark');
+  await page.locator('#try-rho').click();
+  const concealed = async () => {
+    await expect(page.locator('#changed-slices')).toHaveText('? / 64');
+    await expect(page.locator('#view-announcement')).toContainText('depth count hidden until you answer');
+    await expect(page.locator('#state-status')).toContainText('depth slices hidden until you record an answer');
+    for (const id of ['#front-finding', '#workspace-result', '#state-status']) {
+      await expect(page.locator(id)).not.toContainText('of 64');
+    }
+  };
+  await page.locator('#step-forward').click();
+  await concealed();
+  await expect(page.locator('#prediction-controls')).toBeVisible();
+  await expect(page.locator('#mixed-yes')).toBeEnabled();
+  await page.locator('#step-back').click();
+  await page.locator('#step-back').click();
+  await concealed();
+  await expect(page.locator('#prediction-controls')).toBeHidden();
+  await expect(page.locator('#front-finding')).toContainText('Jump to round 5');
+  await page.locator('#run-all').click();
+  await concealed();
+  await page.locator('#jump-round').selectOption('5');
+  await page.locator('#jump-button').click();
+  await concealed();
+  await page.locator('#mixed-no').click();
+  await expect(page.locator('#changed-slices')).toHaveText('5 / 64');
+  await page.locator('#step-forward').click();
+  await expect(page.locator('#changed-slices')).toHaveText('6 / 64');
+  await expect(page.locator('#workspace-result')).toContainText('rho off: 6.');
+});
+
+test('the front block, the question and both answers share the screen on tablets, narrow windows and phones', async ({ page }) => {
+  for (const [width, height] of [[744, 1133], [820, 1180], [861, 768], [1000, 768], [390, 844], [390, 664], [360, 740]]) {
+    await page.setViewportSize({ width, height });
+    await boot(page, 'dark');
+    await page.locator('#try-rho').click();
+    const read = () => page.evaluate(() => {
+      const box = (selector: string) => {
+        const { top, bottom, left, right } = document.querySelector(selector)!.getBoundingClientRect();
+        return { top, bottom, left, right };
+      };
+      const reachable = (selector: string) => {
+        const element = document.querySelector(selector)!;
+        const { top, bottom, left, right } = element.getBoundingClientRect();
+        return element.contains(document.elementFromPoint((left + right) / 2, (top + bottom) / 2));
+      };
+      return {
+        header: box('.cl-topbar, header').bottom, viewport: box('#viewport'), question: box('#prediction-question'),
+        yes: box('#mixed-yes'), no: box('#mixed-no'), reachable: reachable('#mixed-yes') && reachable('#mixed-no'),
+        overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      };
+    });
+    // The scroll and the block's height change are both animated.
+    await expect.poll(async () => (await read()).no.bottom, { message: `${width}x${height}` }).toBeLessThanOrEqual(height);
+    await page.waitForTimeout(400);
+    const at = await read();
+    const size = `${width}x${height} ${JSON.stringify(at)}`;
+    expect(at.viewport.top, size).toBeGreaterThanOrEqual(at.header - 1);
+    // Side by side, the laptop layout may cut the frame's lower edge; stacked layouts may not.
+    expect(at.viewport.bottom, size).toBeLessThanOrEqual(height + (width > 860 ? 60 : 0));
+    if (width <= 860) expect(at.question.top, size).toBeGreaterThanOrEqual(at.viewport.bottom);
+    expect(at.no.bottom, size).toBeLessThanOrEqual(height);
+    expect(at.no.top, size).toBe(at.yes.top);
+    expect(at.no.left, size).toBeGreaterThan(at.yes.right);
+    expect(at.reachable, size).toBe(true);
+    expect(at.overflow, size).toBe(0);
+  }
+});
+
 test('the parity pair cancels theta and never presents its state experiment as a digest test', async ({ page }) => {
   await boot(page, 'dark');
   await page.locator('#try-parity').click();
