@@ -4,7 +4,7 @@ import { RHO_OFFSETS, type StepName } from './keccak';
 const ACCENT = '#4cc9f0';
 const CAPACITY = '#ffb84d';
 const CAPACITY_FAINT = '#6b5230';
-const FAINT = '#31424d';
+const FAINT = '#526875';
 const BACKGROUND = '#0b141b';
 const SPACING = 1.05;
 const CUBE_SIZE = 0.72;
@@ -12,6 +12,34 @@ const BIT_COUNT = 1600;
 
 type ViewMode = 'bits' | 'changes';
 type Highlight = { kind: 'row' | 'column' | 'lane' | 'slice'; index: number } | null;
+export type ThetaGuide = {
+  bit: number;
+  sourceX: number;
+  directX: number;
+  rotatedX: number;
+  z: number;
+  rotatedZ: number;
+};
+type GuideOutline = {
+  lines: THREE.LineSegments;
+  material: THREE.LineBasicMaterial;
+  stage: number;
+  center: THREE.Vector3;
+  dimensions: THREE.Vector3;
+};
+
+export function thetaGuideForBit(bit: number): ThetaGuide {
+  if (!Number.isInteger(bit) || bit < 0 || bit >= BIT_COUNT) throw new RangeError('Theta guides need one bit inside the state.');
+  const lane = Math.floor(bit / 64);
+  const sourceX = lane % 5;
+  const z = bit % 64;
+  return {
+    bit, sourceX, z,
+    directX: (sourceX + 4) % 5,
+    rotatedX: (sourceX + 1) % 5,
+    rotatedZ: (z + 1) % 64,
+  };
+}
 
 function positionForIndex(index: number): THREE.Vector3 {
   const lane = Math.floor(index / 64);
@@ -67,6 +95,20 @@ export function highlightBox(highlight: NonNullable<Highlight>): { center: THREE
   return { center, dimensions };
 }
 
+export function thetaGuideBoxes(guide: ThetaGuide): { center: THREE.Vector3; dimensions: THREE.Vector3; stage: number }[] {
+  const column = (x: number, z: number, stage: number) => ({
+    center: new THREE.Vector3((x - 2) * SPACING, 0, (z - 31.5) * SPACING),
+    dimensions: new THREE.Vector3(SPACING, 5 * SPACING, SPACING),
+    stage,
+  });
+  return [
+    { center: positionForIndex(guide.bit), dimensions: new THREE.Vector3(SPACING, SPACING, SPACING), stage: 0 },
+    column(guide.sourceX, guide.z, 0),
+    column(guide.directX, guide.z, 1),
+    column(guide.rotatedX, guide.rotatedZ, 2),
+  ];
+}
+
 /** One orthographic, on-demand 5×5×64 bit view with a complete 2D fallback. */
 export class Sha3Scene {
   readonly camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 400);
@@ -78,6 +120,8 @@ export class Sha3Scene {
   private readonly material: THREE.ShaderMaterial;
   private outline: THREE.LineSegments | null = null;
   private highlight: Highlight = null;
+  private guideOutlines: GuideOutline[] = [];
+  private guideProgress = 1;
   private width = 1;
   private height = 1;
   private turn = 45;
@@ -146,7 +190,7 @@ export class Sha3Scene {
         void main() {
           float edge = min(min(vUv.x, 1.0 - vUv.x), min(vUv.y, 1.0 - vUv.y));
           if (vFill < 0.5 && edge > 0.055) discard;
-          gl_FragColor = vec4(vColor, vFill > 0.5 ? 1.0 : 0.32);
+          gl_FragColor = vec4(vColor, vFill > 0.5 ? 1.0 : 0.55);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }
@@ -253,9 +297,11 @@ export class Sha3Scene {
     this.render();
   }
 
-  setData(bits: Uint8Array, mode: ViewMode, previous?: Uint8Array, step?: StepName): void {
+  setData(bits: Uint8Array, mode: ViewMode, previous?: Uint8Array, step?: StepName, thetaGuide: ThetaGuide | null = null): void {
     if (bits.length !== BIT_COUNT) throw new Error('The SHA-3 view needs exactly 1,600 bits.');
     cancelAnimationFrame(this.animationFrame);
+    this.setThetaGuide(thetaGuide);
+    this.guideProgress = previous && thetaGuide && !this.reducedMotion.matches ? 0 : 1;
     this.bits = bits.slice();
     this.mode = mode;
     const colour = new THREE.Color();
@@ -270,6 +316,8 @@ export class Sha3Scene {
     this.fillAttribute.needsUpdate = true;
     if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
     if (!previous || !step || this.reducedMotion.matches) {
+      this.guideProgress = 1;
+      this.updateGuideVisibility();
       this.updateMatrices(1);
       this.render();
       return;
@@ -277,6 +325,8 @@ export class Sha3Scene {
     const started = performance.now();
     const animate = (now: number) => {
       const progress = Math.min(1, (now - started) / 260);
+      this.guideProgress = progress;
+      this.updateGuideVisibility();
       this.updateMatrices(progress, step, previous);
       this.render();
       if (progress < 1) this.animationFrame = requestAnimationFrame(animate);
@@ -301,6 +351,33 @@ export class Sha3Scene {
       this.mesh.setMatrixAt(index, matrix);
     }
     this.mesh.instanceMatrix.needsUpdate = true;
+  }
+
+  private setThetaGuide(guide: ThetaGuide | null): void {
+    for (const outline of this.guideOutlines) {
+      this.scene.remove(outline.lines);
+      outline.lines.geometry.dispose();
+      outline.material.dispose();
+    }
+    this.guideOutlines = [];
+    if (!guide) return;
+    const colours = ['#f4f0d2', '#f3d38a', '#4cc9f0', '#4cc9f0'];
+    thetaGuideBoxes(guide).forEach((box, index) => {
+      const geometry = new THREE.EdgesGeometry(new THREE.BoxGeometry(box.dimensions.x, box.dimensions.y, box.dimensions.z));
+      const material = new THREE.LineBasicMaterial({ color: colours[index], depthTest: false, transparent: true, opacity: 0.95 });
+      const lines = new THREE.LineSegments(geometry, material);
+      lines.position.copy(box.center);
+      lines.renderOrder = 3 + box.stage;
+      this.scene.add(lines);
+      this.guideOutlines.push({ lines, material, stage: box.stage, center: box.center, dimensions: box.dimensions });
+    });
+  }
+
+  private updateGuideVisibility(): void {
+    for (const outline of this.guideOutlines) {
+      const start = outline.stage === 0 ? 0 : outline.stage === 1 ? 0.3 : 0.62;
+      outline.material.opacity = Math.min(0.95, Math.max(0, (this.guideProgress - start) * 2.4));
+    }
   }
 
   setHighlight(highlight: Highlight): void {
@@ -332,6 +409,24 @@ export class Sha3Scene {
     return { x, y };
   }
 
+  private strokeFallbackBox(center: THREE.Vector3, dimensions: THREE.Vector3, colour: string, alpha: number): void {
+    const context = this.context2d!;
+    const corners: THREE.Vector3[] = [];
+    for (const x of [-0.5, 0.5]) for (const y of [-0.5, 0.5]) for (const z of [-0.5, 0.5]) {
+      corners.push(new THREE.Vector3(center.x + x * dimensions.x, center.y + y * dimensions.y, center.z + z * dimensions.z));
+    }
+    const edges = [[0, 1], [0, 2], [0, 4], [1, 3], [1, 5], [2, 3], [2, 6], [3, 7], [4, 5], [4, 6], [5, 7], [6, 7]];
+    context.globalAlpha = alpha;
+    context.strokeStyle = colour;
+    context.lineWidth = 1.25;
+    for (const [from, to] of edges) {
+      const [x1, y1] = this.project(corners[from]);
+      const [x2, y2] = this.project(corners[to]);
+      context.beginPath(); context.moveTo(x1, y1); context.lineTo(x2, y2); context.stroke();
+    }
+    context.lineWidth = 1;
+  }
+
   private renderFallback(): void {
     const context = this.context2d!;
     context.globalAlpha = 1;
@@ -345,7 +440,7 @@ export class Sha3Scene {
       const [edgeX] = this.project(center.clone().add(right));
       const size = Math.max(1.2, Math.abs(edgeX - x) * 2);
       const filled = this.bits[index] === 1;
-      context.globalAlpha = filled ? 1 : 0.35;
+      context.globalAlpha = filled ? 1 : 0.55;
       const rateLane = Math.floor(index / 64) < 17;
       context.fillStyle = this.mode === 'changes' ? ACCENT : rateLane ? ACCENT : CAPACITY;
       context.strokeStyle = this.mode === 'bits' && !rateLane ? CAPACITY_FAINT : FAINT;
@@ -354,25 +449,12 @@ export class Sha3Scene {
     }
     if (this.highlight) {
       const { center, dimensions } = highlightBox(this.highlight);
-      const corners: THREE.Vector3[] = [];
-      for (const x of [-0.5, 0.5]) for (const y of [-0.5, 0.5]) for (const z of [-0.5, 0.5]) {
-        corners.push(new THREE.Vector3(
-          center.x + x * dimensions.x,
-          center.y + y * dimensions.y,
-          center.z + z * dimensions.z,
-        ));
-      }
-      const edges = [[0, 1], [0, 2], [0, 4], [1, 3], [1, 5], [2, 3], [2, 6], [3, 7], [4, 5], [4, 6], [5, 7], [6, 7]];
-      context.globalAlpha = 0.95;
-      context.strokeStyle = '#f3d38a';
-      context.lineWidth = 1.25;
-      for (const [from, to] of edges) {
-        const [x1, y1] = this.project(corners[from]);
-        const [x2, y2] = this.project(corners[to]);
-        context.beginPath(); context.moveTo(x1, y1); context.lineTo(x2, y2); context.stroke();
-      }
-      context.lineWidth = 1;
+      this.strokeFallbackBox(center, dimensions, '#f3d38a', 0.95);
     }
+    const colours = ['#f4f0d2', '#f3d38a', '#4cc9f0', '#4cc9f0'];
+    this.guideOutlines.forEach((outline, index) => {
+      this.strokeFallbackBox(outline.center, outline.dimensions, colours[index], outline.material.opacity);
+    });
     context.globalAlpha = 1;
   }
 
@@ -392,6 +474,7 @@ export class Sha3Scene {
       elevation: this.elevation,
       mode: this.mode,
       zoom: this.camera.zoom,
+      thetaGuides: this.guideOutlines.length,
     };
   }
 }
