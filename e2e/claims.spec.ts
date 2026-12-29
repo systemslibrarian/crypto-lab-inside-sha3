@@ -13,6 +13,9 @@ type LabStats = {
   flipped: boolean;
   switches: Record<string, boolean>;
   difference: { bits: number; positions: number; slices: number };
+  thetaGuides: number;
+  activeExperiment: 'single' | 'parity';
+  mixedAnswer: 'yes' | 'no' | null;
 };
 
 async function stats(page: Page): Promise<LabStats> {
@@ -57,7 +60,7 @@ test('the primary path is a real orthographic WebGL instanced mesh, not a labell
   expect(current.instances).toBe(1600);
   expect(current.drawCalls).toBeGreaterThanOrEqual(1);
   expect(current.triangles).toBe(1600 * 12);
-  await expect(page.locator('#renderer-used')).toContainText('one instanced mesh');
+  await expect(page.locator('#renderer-used')).toHaveText('WebGL · 1,600 individual bits');
 });
 
 test('the default flip shows the supplied six counts through round one', async ({ page }) => {
@@ -169,7 +172,7 @@ test('theta, chi, iota and pi experiments report their distinct honest outcomes'
   await page.locator('#try-iota').click();
   await expect(page.locator('#iota-result')).toContainText('Equal: rotating every lane by 7 before all 24 rounds');
   await page.locator('#try-pi').click();
-  await expect(page.locator('#pi-result')).toContainText('766 changed bits. This picture does not show a failure.');
+  await expect(page.locator('#pi-result')).toContainText('766 changed bits. This view still spreads; it does not show a failure.');
 });
 
 test('136 ASCII bytes and a shorter string with over 135 UTF-8 bytes are both refused; empty input is valid', async ({ page }) => {
@@ -205,4 +208,96 @@ test('negative claims, scope, exact citations and all four related labs remain v
   await expect(reading.getByRole('link', { name: 'doi:10.6028/NIST.FIPS.202', exact: true })).toHaveAttribute('href', 'https://doi.org/10.6028/NIST.FIPS.202');
   await expect(reading.getByRole('link', { name: 'doi:10.1007/978-3-642-38348-9_19', exact: true })).toHaveAttribute('href', 'https://doi.org/10.1007/978-3-642-38348-9_19');
   await expect(page.locator('.related-demos a')).toHaveCount(4);
+});
+
+test('theta shows four staged geometry guides and the axes follow the actual view', async ({ page }) => {
+  await boot(page, 'dark');
+  await page.locator('#flip-button').click();
+  await page.locator('#step-forward').click();
+  await expect(page.locator('#theta-guide')).toBeVisible();
+  await expect(page.locator('#theta-guide')).toContainText('1 existing flip + 5 changes');
+  await expect(page.locator('#theta-guide')).toContainText('= 11');
+  expect((await stats(page)).thetaGuides).toBe(4);
+  await page.locator('#front').click();
+  await expect(page.locator('#axis-note')).toHaveText('Front · x → · y ↓ · z into screen');
+  await page.locator('#side').click();
+  await expect(page.locator('#axis-note')).toHaveText('Side · z ← · y ↓');
+});
+
+test('the rho prediction hides every depth-count readout until an answer, then compares real SHA-3', async ({ page }) => {
+  await boot(page, 'dark');
+  await page.locator('#try-rho').click();
+  await expect(page.locator('#changed-positions')).toHaveText('25 / 25');
+  await expect(page.locator('#changed-slices')).toHaveText('? / 64');
+  await expect(page.locator('#view-announcement')).toContainText('depth count hidden until you answer');
+  await expect(page.locator('#state-status')).toContainText('depth slices hidden until you record an answer');
+  await expect(page.locator('#front-finding')).not.toContainText('5 of 64');
+  await page.locator('#mixed-yes').click();
+  expect((await stats(page)).turn).toBe(0);
+  expect((await stats(page)).mixedAnswer).toBe('yes');
+  await expect(page.locator('#changed-slices')).toHaveText('5 / 64');
+  await expect(page.locator('#view-announcement')).toContainText('5 of 64 slices changed');
+  await expect(page.locator('#front-finding')).toContainText('Real SHA-3: 64 of 64 slices. Rho off: 5 of 64.');
+});
+
+test('the parity pair cancels theta and never presents its state experiment as a digest test', async ({ page }) => {
+  await boot(page, 'dark');
+  await page.locator('#try-parity').click();
+  expect((await stats(page)).activeExperiment).toBe('parity');
+  expect((await stats(page)).frameIndex).toBe(1);
+  await expect(page.locator('#changed-bits')).toHaveText('2');
+  await expect(page.locator('#theta-guide')).toBeHidden();
+  await expect(page.locator('#parity-result')).toContainText('2, 42, 534, 822, 791');
+  await page.locator('#step-forward').click();
+  await expect(page.locator('#changed-bits')).toHaveText('2');
+  await page.locator('#jump-round').selectOption('2');
+  await page.locator('#jump-button').click();
+  await expect(page.locator('#changed-bits')).toHaveText('42');
+  await page.locator('#run-all').click();
+  await expect(page.locator('#digest-panel')).toBeHidden();
+});
+
+test('the chart draws three distinct series and exposes all 24 rows', async ({ page }) => {
+  await boot(page, 'dark');
+  await expect(page.locator('#round-chart svg')).toBeVisible();
+  await expect(page.locator('#round-chart polyline')).toHaveCount(3);
+  await expect(page.locator('#round-chart-data tr')).toHaveCount(24);
+  await expect(page.locator('#round-chart-data tr').nth(0).locator('td')).toHaveText(['1', '23', '2', '2']);
+  await expect(page.locator('#round-chart-data tr').nth(1).locator('td')).toHaveText(['2', '367', '4', '42']);
+  await expect(page.locator('#round-chart-data tr').nth(2).locator('td')).toHaveText(['3', '811', '8', '534']);
+});
+
+test('the workspace keeps controls near the block on a laptop and compacts Side on a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await boot(page, 'dark');
+  await page.locator('#step').evaluate((element) => element.scrollIntoView());
+  const geometry = await page.evaluate(() => {
+    const box = (selector: string) => {
+      const rect = document.querySelector(selector)!.getBoundingClientRect();
+      return { top: rect.top, bottom: rect.bottom };
+    };
+    return {
+      canvas: box('#sha3-canvas'), forward: box('#step-forward'), rho: box('#try-rho'),
+      scenePosition: getComputedStyle(document.querySelector('.scene-pane')!).position,
+    };
+  });
+  expect(geometry.scenePosition).toBe('sticky');
+  expect(geometry.canvas.top).toBeLessThan(768);
+  for (const control of [geometry.forward, geometry.rho]) {
+    expect(control.top).toBeGreaterThanOrEqual(0);
+    expect(control.bottom).toBeLessThanOrEqual(768);
+  }
+
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.locator('#side').click();
+  await expect(page.locator('#viewport')).toHaveCSS('height', '180px');
+  const mobile = await page.evaluate(() => ({
+    position: getComputedStyle(document.querySelector('.scene-visual')!).position,
+    sideHeight: document.querySelector('#viewport')!.getBoundingClientRect().height,
+    width: document.documentElement.clientWidth,
+    scrollWidth: document.documentElement.scrollWidth,
+  }));
+  expect(mobile.position).toBe('sticky');
+  expect(mobile.sideHeight).toBe(180);
+  expect(mobile.scrollWidth).toBe(mobile.width);
 });

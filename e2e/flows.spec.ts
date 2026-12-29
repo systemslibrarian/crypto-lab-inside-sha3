@@ -125,9 +125,10 @@ test('the Canvas 2D fallback preserves every switch, all 24 rounds and the front
   }
   await activate(page, '#try-rho');
   await expect(page.locator('#changed-positions')).toHaveText('25 / 25');
-  await expect(page.locator('#changed-slices')).toHaveText('5 / 64');
+  await expect(page.locator('#changed-slices')).toHaveText('? / 64');
   await activate(page, '#mixed-no');
   await expect(page.locator('#mixed-record')).toContainText('Recorded: no');
+  await expect(page.locator('#changed-slices')).toHaveText('5 / 64');
   await activate(page, '#side');
   expect((await stats(page)).turn).toBe(90);
   await activate(page, '#mode-bits');
