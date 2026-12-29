@@ -4,7 +4,9 @@ import {
   digestFromState, flipMessageBit, iotaOffRotationCommutes, oneBlockState, sha3_256,
   type KeccakState, type StepName, type StepSwitches, type TraceFrame,
 } from './keccak';
-import { Sha3Scene } from './scene';
+import { Sha3Scene, thetaGuideForBit } from './scene';
+import { PARITY_PAIR, PARITY_ROUNDS, buildStateDifferenceTrace } from './experiments';
+import { renderRoundChart } from './round-chart';
 import { watchExhibitStrip } from './exhibit-strip';
 
 const $ = <T extends HTMLElement = HTMLElement>(selector: string): T => document.querySelector<T>(selector)!;
@@ -33,6 +35,8 @@ let mode: 'bits' | 'changes' = 'bits';
 let playTimer: number | null = null;
 let staleInput = false;
 let currentTurn = 45;
+let mixedAnswer: 'yes' | 'no' | null = null;
+let activeExperiment: 'single' | 'parity' = 'single';
 
 function bitsFromState(state: KeccakState): Uint8Array {
   const bits = new Uint8Array(1600);
@@ -64,18 +68,21 @@ function stopPlaying(): void {
 }
 
 function setExperimentControlsDisabled(disabled: boolean): void {
-  for (const id of ['#try-theta', '#try-rho', '#try-pi', '#try-chi', '#try-iota', '#chi-result-button', '#iota-result-button']) {
+  for (const id of ['#try-theta', '#try-parity', '#try-rho', '#try-pi', '#try-chi', '#try-iota', '#chi-result-button', '#iota-result-button']) {
     $<HTMLButtonElement>(id).disabled = disabled;
   }
 }
 
 function clearResults(): void {
   stopPlaying();
+  mixedAnswer = null;
   for (const id of ['#mixed-yes', '#mixed-no']) $(id).setAttribute('aria-pressed', 'false');
   $('#mixed-record').textContent = 'No answer recorded.';
+  $('#workspace-result').textContent = 'Choose an experiment.';
   $('#chi-result').textContent = 'Not run.';
   $('#iota-result').textContent = 'Not run.';
   $('#theta-result').textContent = 'Not run.';
+  $('#parity-result').textContent = 'Not run.';
   $('#pi-result').textContent = 'Not run.';
   $('#digest-panel').hidden = true;
   $('#digest-badge').hidden = true;
@@ -86,22 +93,36 @@ function clearResults(): void {
 const scene = new Sha3Scene($<HTMLCanvasElement>('#sha3-canvas'), $('#viewport'), (turn, elevation) => {
   currentTurn = turn;
   $<HTMLInputElement>('#turn').value = String(Math.round(turn));
-  $('#turn-output').textContent = turn === 0 && elevation === 0 ? 'Front' : turn === 90 && elevation === 0 ? 'Side' : `${Math.round(turn)}° turn · ${Math.round(elevation)}° elevation`;
+  const view = turn === 0 && elevation === 0 ? 'front' : turn === 90 && elevation === 0 ? 'side' : 'overview';
+  $('#viewport').dataset.view = view;
+  $('#axis-note').textContent = view === 'front' ? 'Front · x → · y ↓ · z into screen' : view === 'side' ? 'Side · z ← · y ↓' : 'Angled · x / y ↓ / z';
+  $('#turn-output').textContent = view === 'front' ? 'Front' : view === 'side' ? 'Side' : `${Math.round(turn)}° turn · ${Math.round(elevation)}° elevation`;
   updateViewText();
 });
+
+function rhoPredictionActive(): boolean {
+  return activeExperiment === 'single' && flipped && !switches.rho && frameIndex === 25 && !staleInput;
+}
+
+function depthConcealed(): boolean {
+  return rhoPredictionActive() && mixedAnswer === null;
+}
 
 function updateViewText(): void {
   const difference = flipped && !staleInput ? trace[frameIndex].difference : null;
   const view = currentTurn === 0 ? 'Front' : currentTurn === 90 ? 'Side' : 'Angled';
   $('#view-announcement').textContent = difference
-    ? `${view} view · ${difference.positions} of 25 positions changed · ${difference.slices} of 64 slices changed.`
+    ? `${view} view · ${difference.positions} of 25 positions changed · ${depthConcealed() ? 'depth count hidden until you answer' : `${difference.slices} of 64 slices changed`}.`
     : `${view} view · load a message, then flip one bit to compare two runs.`;
-  const ready = flipped && !switches.rho && frameIndex === 25 && currentTurn === 0 && !staleInput;
+  const ready = rhoPredictionActive() && currentTurn === 0;
   for (const id of ['#mixed-yes', '#mixed-no']) $<HTMLButtonElement>(id).disabled = !ready;
-  if (flipped && !switches.rho && frameIndex === 25) {
+  if (rhoPredictionActive() && mixedAnswer) {
+    const realSlices = buildTrace(message, flippedBit, ALL_STEPS_ON)[25].difference.slices;
+    $('#front-finding').textContent = `Answer recorded. Real SHA-3: ${realSlices} of 64 slices. Rho off: ${difference?.slices ?? 0} of 64. Choose Side or move the slider yourself.`;
+  } else if (rhoPredictionActive()) {
     $('#front-finding').textContent = currentTurn === 0
-      ? `From the FRONT: ${difference?.positions ?? 0} of 25 positions show a change. Is it mixed?`
-      : `From your current angle: ${difference?.slices ?? 0} of 64 slices show a change. Turn it yourself; nothing rotates automatically.`;
+      ? `From the FRONT: ${difference?.positions ?? 0} of 25 positions show a change. Is it mixed? The depth count is hidden until you answer.`
+      : 'The depth count is still hidden until you record an answer from the Front. Nothing rotates automatically.';
   } else {
     $('#front-finding').textContent = 'Choose “Set up rho off · 5 rounds” to begin the front-view experiment.';
   }
@@ -110,25 +131,39 @@ function updateViewText(): void {
 function renderFrame(animate = true): void {
   const frame = trace[frameIndex];
   const previous = animate && frameIndex > 0 ? displayBits(trace[frameIndex - 1]) : undefined;
-  scene.setData(displayBits(frame), mode, previous, frame.step === 'load' ? undefined : frame.step);
+  const thetaGuide = activeExperiment === 'single' && flipped && mode === 'changes' && frame.step === 'theta' && frame.enabled
+    ? thetaGuideForBit(flippedBit)
+    : null;
+  scene.setData(displayBits(frame), mode, previous, frame.step === 'load' ? undefined : frame.step, thetaGuide);
   $('#mode-bits').setAttribute('aria-pressed', String(mode === 'bits'));
   $('#mode-changes').setAttribute('aria-pressed', String(mode === 'changes'));
   $('#mode-changes').toggleAttribute('disabled', !flipped || staleInput);
   const difference = flipped && !staleInput ? frame.difference : null;
   $('#changed-bits').textContent = difference ? String(difference.bits) : '—';
   $('#changed-positions').textContent = difference ? `${difference.positions} / 25` : '— / 25';
-  $('#changed-slices').textContent = difference ? `${difference.slices} / 64` : '— / 64';
+  $('#changed-slices').textContent = depthConcealed() ? '? / 64' : difference ? `${difference.slices} / 64` : '— / 64';
   const step = frame.step === 'load' ? null : STEP_COPY[frame.step];
   $('#round-label').textContent = frame.round === 0 ? 'Loaded state · before round 1' : `Round ${frame.round} of 24 · ${step?.title ?? ''}${frame.enabled ? '' : ' · switched off'}`;
   $('#step-explanation').textContent = frame.step === 'load'
     ? 'The message and SHA-3 padding occupy the rate. The capacity is not secret; the message simply never touches it directly.'
     : `${step?.plain ?? ''}${frame.enabled ? '' : ' This step is switched off, so the state is unchanged.'} ${step?.detail ?? ''}`;
+  const guideCopy = $('#theta-guide');
+  guideCopy.hidden = !thetaGuide;
+  if (thetaGuide) {
+    guideCopy.textContent = `1 existing flip + 5 changes at x=${thetaGuide.directX}, z=${thetaGuide.z} + 5 at x=${thetaGuide.rotatedX}, z=${thetaGuide.rotatedZ} = 11. Amber outlines the source parity column x=${thetaGuide.sourceX}; cyan outlines the destinations.`;
+  }
   if (!flipped) {
     $('#state-status').textContent = `Loaded ${message.length} UTF-8 ${message.length === 1 ? 'byte' : 'bytes'} into a ${RATE_BYTES}-byte rate block. Seventeen rate lanes; eight capacity lanes.`;
+  } else if (activeExperiment === 'parity') {
+    $('#state-status').textContent = frame.step === 'load'
+      ? 'Parity pair ready: state bits 10 and 330 differ. They share x=0 and depth 10 in different lanes.'
+      : `Parity pair · round ${frame.round}, ${frame.step}: ${frame.difference.bits} changed bits. The two theta parity contributions cancel.`;
   } else if (frame.step === 'load') {
     const byteIndex = Math.floor(flippedBit / 8);
     const changed = flipMessageBit(message, flippedBit);
     $('#state-status').textContent = `Flipped bit ${flippedBit}: byte ${byteIndex} changed from ${formatByte(message[byteIndex])} to ${formatByte(changed[byteIndex])}. ${frame.difference.bits} changed bit; ${frame.difference.positions} of 25 positions; ${frame.difference.slices} of 64 slices.`;
+  } else if (depthConcealed()) {
+    $('#state-status').textContent = `Round ${frame.round}, ${frame.step}: ${frame.difference.bits} changed bits; ${frame.difference.positions} of 25 positions; depth slices hidden until you record an answer.`;
   } else {
     $('#state-status').textContent = `Round ${frame.round}, ${frame.step}${frame.enabled ? '' : ' skipped'}: ${frame.difference.bits} changed bits; ${frame.difference.positions} of 25 positions; ${frame.difference.slices} of 64 slices.`;
   }
@@ -143,7 +178,7 @@ function renderFrame(animate = true): void {
   $('#jump-round').toggleAttribute('disabled', !flipped || staleInput);
   $('#jump-button').toggleAttribute('disabled', !flipped || staleInput);
   $('#renderer-used').textContent = scene.getStats().renderer === 'webgl'
-    ? 'WebGL · one instanced mesh · 1,600 cubes'
+    ? 'WebGL · 1,600 individual bits'
     : 'Canvas 2D fallback · same 1,600-bit model';
   setExperimentControlsDisabled(staleInput || message.length === 0);
   for (const step of STEP_NAMES) $<HTMLInputElement>(`#switch-${step}`).disabled = staleInput;
@@ -153,7 +188,7 @@ function renderFrame(animate = true): void {
 
 function renderDigests(): void {
   const panel = $('#digest-panel');
-  panel.hidden = frameIndex !== 120 || !flipped || staleInput;
+  panel.hidden = frameIndex !== 120 || !flipped || staleInput || activeExperiment === 'parity';
   if (panel.hidden) return;
   const frame = trace[120];
   const a = digestFromState(frame.a);
@@ -171,12 +206,13 @@ function renderDigests(): void {
     const matches = expected.every((hex, index) => hex === EXPECTED_DEFAULT[index]);
     badge.hidden = false;
     badge.dataset.state = matches ? 'success' : 'failure';
-    badge.textContent = matches ? '✓ Both digests match the independently supplied known answers.' : '✗ A known-answer digest does not match.';
+    badge.textContent = matches ? '✓ Both digests match the lab’s test vectors.' : '✗ A test-vector digest does not match.';
   }
 }
 
 function rebuild(options: { keepFlip: boolean; frame?: number }): void {
   clearResults();
+  activeExperiment = 'single';
   staleInput = false;
   flipped = options.keepFlip && message.length > 0;
   mode = flipped ? 'changes' : 'bits';
@@ -257,10 +293,36 @@ function setExperiment(off: StepName, round: number): void {
   updateSwitches();
   rebuild({ keepFlip: true, frame: round * 5 });
   if (off === 'rho') scene.front();
-  if (off === 'theta') $('#theta-result').textContent = `Theta off · changed bits after rounds 1–5: ${[1, 2, 3, 4, 5].map((r) => trace[r * 5].difference.bits).join(', ')}.`;
-  if (off === 'pi') $('#pi-result').textContent = `Pi off after round 5: ${trace[25].difference.bits} changed bits. This picture does not show a failure.`;
+  if (off === 'theta') {
+    const result = `Theta off · changed bits after rounds 1–5: ${[1, 2, 3, 4, 5].map((r) => trace[r * 5].difference.bits).join(', ')}.`;
+    $('#theta-result').textContent = result;
+    $('#workspace-result').textContent = result;
+  }
+  if (off === 'rho') $('#workspace-result').textContent = 'Rho off is ready at round 5. Judge the Front before the depth count is revealed.';
+  if (off === 'pi') {
+    const result = `Pi off after round 5: ${trace[25].difference.bits} changed bits. This view still spreads; it does not show a failure.`;
+    $('#pi-result').textContent = result;
+    $('#workspace-result').textContent = result;
+  }
   if (off === 'chi') compareChiPatterns();
   if (off === 'iota') checkIotaSymmetry();
+}
+
+function runParityExperiment(): void {
+  clearResults();
+  activeExperiment = 'parity';
+  staleInput = false;
+  switches = { ...ALL_STEPS_ON };
+  updateSwitches();
+  trace = buildStateDifferenceTrace(message, PARITY_PAIR, switches);
+  flipped = message.length > 0;
+  mode = 'changes';
+  frameIndex = 1;
+  scene.overview();
+  const result = `Beat theta · completed rounds 1–5: ${PARITY_ROUNDS.join(', ')}. Theta leaves the two-bit first-round difference unchanged because the parity contributions cancel.`;
+  $('#parity-result').textContent = result;
+  $('#workspace-result').textContent = result;
+  renderFrame(false);
 }
 
 function compareChiPatterns(): void {
@@ -270,16 +332,20 @@ function compareChiPatterns(): void {
     const frames = buildTrace(encoder.encode(sample), 0, switches);
     patterns.add(differenceKey(frames[120].a, frames[120].b));
   }
-  $('#chi-result').textContent = switches.chi
+  const result = switches.chi
     ? `${patterns.size} unique final difference patterns across 5 messages with chi on.`
-    : `${patterns.size} unique final difference pattern across 5 messages with chi off: all five are identical. Spreading is needed, but it is not enough.`;
+    : `${patterns.size} unique final difference pattern across 5 messages with chi off: all five are identical. For this fixed flipped bit, the pattern is independent of the message.`;
+  $('#chi-result').textContent = result;
+  $('#workspace-result').textContent = result;
 }
 
 function checkIotaSymmetry(): void {
   const commutes = iotaOffRotationCommutes(oneBlockState(message), switches);
-  $('#iota-result').textContent = commutes
+  const result = commutes
     ? 'Equal: rotating every lane by 7 before all 24 rounds gives the same result as rotating after. Iota’s constants break this symmetry when switched on.'
     : 'Not equal: the round constants break the whole-block rotational symmetry.';
+  $('#iota-result').textContent = result;
+  $('#workspace-result').textContent = result;
 }
 
 function setMode(next: 'bits' | 'changes'): void {
@@ -322,15 +388,18 @@ function bindControls(): void {
   $('#jump-button').addEventListener('click', () => { stopPlaying(); frameIndex = Number($<HTMLSelectElement>('#jump-round').value) * 5; renderFrame(); });
   $('#run-all').addEventListener('click', () => { stopPlaying(); frameIndex = 120; renderFrame(); });
   for (const step of STEP_NAMES) $(`#try-${step}`).addEventListener('click', () => setExperiment(step, step === 'theta' || step === 'rho' || step === 'pi' ? 5 : 24));
+  $('#try-parity').addEventListener('click', runParityExperiment);
   $('#chi-result-button').addEventListener('click', compareChiPatterns);
   $('#iota-result-button').addEventListener('click', checkIotaSymmetry);
   for (const answer of ['yes', 'no'] as const) {
     $(`#mixed-${answer}`).addEventListener('click', () => {
+      mixedAnswer = answer;
       $('#mixed-yes').setAttribute('aria-pressed', String(answer === 'yes'));
       $('#mixed-no').setAttribute('aria-pressed', String(answer === 'no'));
       $('#mixed-record').textContent = answer === 'yes'
-        ? 'Recorded: yes, it looked mixed from the front. Now choose Side or move the slider yourself.'
-        : 'Recorded: no, you were not convinced by the front. Now inspect the side view.';
+        ? 'Recorded: yes, it looked mixed from the front. The depth comparison is now visible; choose Side yourself.'
+        : 'Recorded: no, you were not convinced by the front. The depth comparison is now visible; inspect Side yourself.';
+      renderFrame(false);
     });
   }
   $('#front').addEventListener('click', () => scene.front());
@@ -354,7 +423,7 @@ function bindControls(): void {
     updateFlipOptions();
     updateByteCount();
     scene.overview();
-    $('#message-status').textContent = 'Reset to the default message.';
+    $('#message-status').textContent = 'Started over with the default message.';
   });
 }
 
@@ -378,6 +447,7 @@ updateFlipOptions();
 updateByteCount();
 renderFrame(false);
 updateHighlight();
+renderRoundChart($('#round-chart'), $('#round-chart-data'));
 watchExhibitStrip();
 
 window.__seek = (frame: number, view?: 'front' | 'side' | 'overview') => {
@@ -388,7 +458,7 @@ window.__seek = (frame: number, view?: 'front' | 'side' | 'overview') => {
   renderFrame(false);
 };
 window.__INSIDE_SHA3_STATS__ = () => ({
-  ...scene.getStats(), frameIndex, flipped, switches: { ...switches },
+  ...scene.getStats(), frameIndex, flipped, switches: { ...switches }, activeExperiment, mixedAnswer,
   difference: trace[frameIndex].difference, digestLabel: $('#digest-label').textContent,
 });
 window.__projectBit = (index: number) => scene.projectBit(index);
