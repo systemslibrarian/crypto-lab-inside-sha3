@@ -14,6 +14,7 @@ type LabStats = {
   switches: Record<string, boolean>;
   difference: { bits: number; positions: number; slices: number };
   thetaGuides: number;
+  highlight: { kind: 'row' | 'column' | 'lane' | 'slice'; index: number } | null;
   activeExperiment: 'single' | 'parity';
   mixedAnswer: 'yes' | 'no' | null;
 };
@@ -218,8 +219,10 @@ test('theta shows four staged geometry guides and the axes follow the actual vie
   await expect(page.locator('#theta-guide')).toContainText('1 existing flip + 5 changes');
   await expect(page.locator('#theta-guide')).toContainText('= 11');
   expect((await stats(page)).thetaGuides).toBe(4);
+  expect((await stats(page)).highlight).toBeNull();
+  await expect(page.locator('#highlight-kind')).toHaveValue('none');
   await page.locator('#front').click();
-  await expect(page.locator('#axis-note')).toHaveText('Front · x → · y ↓ · z into screen');
+  await expect(page.locator('#axis-note')).toHaveText('Front · x → · y ↓ · z comes toward you');
   await page.locator('#side').click();
   await expect(page.locator('#axis-note')).toHaveText('Side · z ← · y ↓');
 });
@@ -238,6 +241,8 @@ test('the rho prediction hides every depth-count readout until an answer, then c
   await expect(page.locator('#changed-slices')).toHaveText('5 / 64');
   await expect(page.locator('#view-announcement')).toContainText('5 of 64 slices changed');
   await expect(page.locator('#front-finding')).toContainText('Real SHA-3: 64 of 64 slices. Rho off: 5 of 64.');
+  await expect(page.locator('#workspace-result')).toContainText('Answer recorded: yes.');
+  await expect(page.locator('#workspace-result')).not.toContainText('Judge the Front before the depth count is revealed.');
 });
 
 test('the parity pair cancels theta and never presents its state experiment as a digest test', async ({ page }) => {
@@ -265,6 +270,59 @@ test('the chart draws three distinct series and exposes all 24 rows', async ({ p
   await expect(page.locator('#round-chart-data tr').nth(0).locator('td')).toHaveText(['1', '23', '2', '2']);
   await expect(page.locator('#round-chart-data tr').nth(1).locator('td')).toHaveText(['2', '367', '4', '42']);
   await expect(page.locator('#round-chart-data tr').nth(2).locator('td')).toHaveText(['3', '811', '8', '534']);
+});
+
+test('rho answers sit beside their question, phone pinning survives answering, and other experiments replace rho copy', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await boot(page, 'dark');
+  await page.locator('#try-rho').click();
+  await expect(page.locator('#prediction-controls')).toBeVisible();
+  const laptop = await page.evaluate(() => {
+    const box = (selector: string) => {
+      const rect = document.querySelector(selector)!.getBoundingClientRect();
+      return { top: rect.top, bottom: rect.bottom };
+    };
+    return { question: box('#prediction-question'), yes: box('#mixed-yes'), canvas: box('#sha3-canvas') };
+  });
+  expect(laptop.yes.top).toBeGreaterThanOrEqual(laptop.question.bottom);
+  expect(laptop.yes.top - laptop.question.bottom).toBeLessThan(64);
+  expect(laptop.yes.bottom).toBeLessThanOrEqual(768);
+  expect(laptop.canvas.top).toBeLessThan(768);
+  expect(laptop.canvas.bottom).toBeGreaterThan(0);
+  await page.locator('#mixed-yes').click();
+  await expect(page.locator('#workspace-result')).toContainText('Answer recorded: yes.');
+
+  await page.locator('#try-theta').click();
+  await expect(page.locator('#front-finding')).toContainText('Modified run: theta off.');
+  await expect(page.locator('#front-finding')).not.toContainText('Set up rho off');
+  await expect(page.locator('#prediction-controls')).toBeHidden();
+  await page.locator('#try-parity').click();
+  await expect(page.locator('#front-finding')).toContainText('Parity pair running');
+  await expect(page.locator('#front-finding')).not.toContainText('Set up rho off');
+
+  await page.setViewportSize({ width: 360, height: 800 });
+  await boot(page, 'dark');
+  await page.locator('#try-rho').click();
+  await page.locator('#mixed-yes').click();
+  const phone = await page.evaluate(() => {
+    const rect = (selector: string) => {
+      const box = document.querySelector(selector)!.getBoundingClientRect();
+      return { top: box.top, bottom: box.bottom };
+    };
+    return {
+      scene: rect('.scene-visual'),
+      viewport: rect('#viewport'),
+      question: rect('#prediction-question'),
+      yes: rect('#mixed-yes'),
+      position: getComputedStyle(document.querySelector('.scene-visual')!).position,
+    };
+  });
+  expect(phone.position).toBe('sticky');
+  expect(phone.scene.top).toBeCloseTo(64, 1);
+  expect(phone.viewport.top).toBeGreaterThanOrEqual(64);
+  expect(phone.viewport.bottom).toBeLessThanOrEqual(800);
+  expect(phone.yes.top - phone.question.bottom).toBeLessThan(64);
+  expect(phone.yes.bottom).toBeLessThanOrEqual(800);
 });
 
 test('the workspace keeps controls near the block on a laptop and compacts Side on a phone', async ({ page }) => {

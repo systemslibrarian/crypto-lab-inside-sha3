@@ -13,8 +13,8 @@ The engine uses 25 `BigUint64Array` lanes, a 136-byte SHA3-256 rate, SHA-3 domai
 ## Exhibits
 
 1. **Load & flip.** Inspect the loaded state in Bits view. Seventeen rate lanes are cyan and eight capacity lanes are amber. The capacity is not secret; message bytes simply do not touch it directly during absorption. Flip any selected message bit to begin two real runs and switch to Changes view.
-2. **Step inside.** On desktop the controls sit beside a sticky block; on phones the scene and playback controls stay compact and reachable. Step backward or forward, play/pause, jump to a completed round, or run all 24 rounds. Counts after the default load and five first-round steps are `1, 11, 11, 11, 23, 23`. Theta outlines the flipped bit, its source parity column and the two destination columns, making `1 + 5 + 5 = 11` visible in both renderers. Final round counts and both digests are printed as text as well as drawn.
-3. **Break & turn.** Rho off after five rounds lights all 25 front positions but only five depth slices for the default flip. The depth answer stays concealed until the student records whether the front looks mixed; the reveal then compares rho off’s five slices with real SHA-3’s 64. The student manually chooses Side: the application never auto-plays that reveal. Other flips use their measured counts rather than hard-coded `25` and `5` labels.
+2. **Step inside.** On desktop the controls sit beside a sticky block; on phones the scene stays pinned throughout the workspace and playback controls stay compact and reachable. Step backward or forward, play/pause, jump to a completed round, or run all 24 rounds. Counts after the default load and five first-round steps are `1, 11, 11, 11, 23, 23`. Theta outlines the flipped bit, its source parity column and the two destination columns, making `1 + 5 + 5 = 11` visible in both renderers. Final round counts and both digests are printed as text as well as drawn.
+3. **Break & turn.** Rho off after five rounds lights all 25 front positions but only five depth slices for the default flip. The Yes/No controls sit directly beneath the prediction question. The depth answer stays concealed until the student records whether the front looks mixed; the reveal then compares rho off’s five slices with real SHA-3’s 64 and replaces the pre-answer instruction. The student manually chooses Side: the application never auto-plays that reveal. Other flips use their measured counts rather than hard-coded `25` and `5` labels.
 4. **Other switches and experiments.** Theta off makes the change crawl. **Beat theta** flips bits 10 and 330 in the padded starting state: they share x=0 and depth 10 in different lanes, so their parity contributions cancel and the first five round counts are `2, 42, 534, 822, 791`. Chi off retains fast diffusion but a final difference pattern independent of the message for a fixed flipped bit. Iota off preserves whole-block rotational symmetry. Pi off still spreads in this view; the page explicitly says this picture does not show a failure. Any disabled step labels the result **Not SHA-3: a step is switched off** and suppresses the known-answer badge. A responsive SVG chart and complete 24-row table compare real SHA-3, theta off and the parity pair.
 5. **Explain.** Reveal why a front projection can hide a thin depth slab. Half the bits changing does not prove a hash is secure.
 
@@ -24,7 +24,7 @@ SHAKE, cSHAKE, KMAC, multi-block message editing, collision attacks, speed compa
 
 https://systemslibrarian.github.io/crypto-lab-inside-sha3/
 
-Use **Bits / Changes**, **Front / Side / Overview / Reset view**, the **Turn the block** slider, and the zoom controls. **Start over** resets the whole lab. Drag the state, or focus the canvas and use arrow keys, `F`, `S`, `Home`, `+` and `-`. Every operation also has a labelled button or form control. Axis labels follow the actual view, including y increasing downward. The layout supports touch at 360 px and has a complete Canvas 2D fallback.
+Use **Bits / Changes**, **Front / Side / Overview / Reset view**, the **Turn the block** slider, and the zoom controls. **Reset view** restores the opening angled camera; **Start over** resets the whole lab. Drag the state, or focus the canvas and use arrow keys, `F`, `S`, `Home`, `+` and `-`. Every operation also has a labelled button or form control. Axis labels follow the actual view: y increases downward, and Front says that z comes toward you. The outline tool starts at **None**, so it cannot conflict with theta’s amber guide. The layout supports touch at 360 px and has a complete Canvas 2D fallback.
 
 ## How to Run Locally
 
@@ -52,11 +52,11 @@ npm run mutations        # five concrete mechanism mutations, killed and restore
 npm run build            # reading consistency + TypeScript + Vite
 npx playwright install chromium
 npm run test:a11y        # 2 desktop/360px WCAG 2.1 A/AA gate runs
-npm run test:claims      # 15 digest, behaviour, claim and real-pixel tests
+npm run test:claims      # 16 digest, behaviour, claim and real-pixel tests
 npm run test:e2e         # 6 desktop + 6 mobile interaction tests
 ```
 
-The complete browser and engine suite is **56 passing tests**. The accessibility gate includes axe-core, arithmetic text and non-text contrast, generated-content checks, control names, reflow, keyboard-reachable scrollers, focus visibility and page errors. It scans the rho experiment both before and after the depth answer is revealed. The browser configuration uses ANGLE/SwiftShader so the primary test run exercises real WebGL2 rather than silently passing through the fallback.
+The complete browser and engine suite is **57 passing tests**. The accessibility gate includes axe-core, arithmetic text and non-text contrast, generated-content checks, control names, reflow, keyboard-reachable scrollers, focus visibility and page errors. It scans the rho experiment both before and after the depth answer is revealed. The browser configuration uses ANGLE/SwiftShader so the primary test run exercises real WebGL2 rather than silently passing through the fallback.
 
 Known-answer fixtures include the empty message, `GOD IS LOVE`, `FOD IS LOVE`, 135 and 136 copies of `a`, and 200 bytes of `0xa3`. Other expected values are the supplied theta/pi coordinates, round-one counts, all five switch-off count tables, round-5/24 occupancy, 124 digest-bit difference, chi-off pattern invariance and iota-off symmetry. Revision fixtures add the theta-guide geometry, parity-column identity and the independently cross-checked parity-pair sequence `2, 42, 534, 822, 791`. Expected values come from the independently supplied and documented list in `brief.md`, not from implementation output.
 

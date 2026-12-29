@@ -176,3 +176,11 @@ Additional expected values for the revision tests:
 - These parity values were independently cross-checked with a separate integer-lane Python implementation. Draft review values `548` and `816` did not reproduce and must not be used.
 - The chart contains 24 values for each of real SHA-3, theta off and the parity pair. It describes diffusion only and does not prove security.
 - Before the student answers “Is it mixed?”, every depth-count readout shows `? / 64` or omits the answer. After an answer, the default rho-off state reports `5 / 64` beside real SHA-3’s `64 / 64`; the camera does not turn automatically.
+
+## Follow-up correction addendum
+
+- Front axis wording is `Front · x → · y ↓ · z comes toward you`: z=0 is farthest away and z=63 is nearest.
+- Put the Yes/No prediction buttons directly beneath their question in the rho panel. On phones the block stays pinned while the student answers.
+- The outline selector starts at None with no highlighted geometry. Clear outline returns to that state.
+- After an answer, replace the pre-answer judging instruction. Other experiments must not retain the rho setup instruction.
+- Reset view restores the opening angled camera (45° turn, 28° elevation), not Front.

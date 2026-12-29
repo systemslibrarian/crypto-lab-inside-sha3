@@ -6,6 +6,7 @@ type FlowStats = {
   turn: number;
   elevation: number;
   zoom: number;
+  highlight: { kind: 'row' | 'column' | 'lane' | 'slice'; index: number } | null;
   frameIndex: number;
   difference: { bits: number; positions: number; slices: number };
 };
@@ -82,12 +83,21 @@ test('canvas keyboard rotation, zoom, slider, Front, Side, Overview and Reset ha
   await activate(page, '#side');
   expect((await stats(page)).turn).toBe(90);
   await activate(page, '#camera-reset');
-  expect((await stats(page)).turn).toBe(0);
+  expect((await stats(page)).turn).toBe(45);
+  expect((await stats(page)).elevation).toBe(28);
+  await expect(page.locator('#axis-note')).toHaveText('Angled · x / y ↓ / z');
 });
 
-test('row, column, lane and slice outlines expose their names and correct index ranges', async ({ page }) => {
+test('outlines start empty, then row, column, lane and slice expose their names and correct index ranges', async ({ page }) => {
   await boot(page, 'dark');
+  await expect(page.locator('#highlight-kind')).toHaveValue('none');
+  await expect(page.locator('#highlight-index')).toBeDisabled();
+  await expect(page.locator('#outline-name')).toHaveText('No outline selected.');
+  expect((await stats(page)).highlight).toBeNull();
+  await page.locator('#highlight-kind').selectOption('row');
+  await expect(page.locator('#highlight-index')).toBeEnabled();
   await expect(page.locator('#outline-name')).toHaveText('Row y=0, z=0 · 5 bits');
+  expect((await stats(page)).highlight).toEqual({ kind: 'row', index: 0 });
   await page.locator('#highlight-kind').selectOption('column');
   await page.locator('#highlight-index').fill('4');
   await expect(page.locator('#outline-name')).toHaveText('Column x=4 · 5 lanes');
@@ -100,7 +110,10 @@ test('row, column, lane and slice outlines expose their names and correct index 
   await page.locator('#highlight-index').fill('63');
   await expect(page.locator('#outline-name')).toHaveText('Slice z=63 · 25 bits');
   await activate(page, '#clear-highlight');
+  await expect(page.locator('#highlight-kind')).toHaveValue('none');
+  await expect(page.locator('#highlight-index')).toBeDisabled();
   await expect(page.locator('#outline-name')).toHaveText('No outline selected.');
+  expect((await stats(page)).highlight).toBeNull();
 });
 
 test('the Canvas 2D fallback preserves every switch, all 24 rounds and the front-to-side lesson', async ({ page }) => {
@@ -139,7 +152,10 @@ test('the Canvas 2D fallback preserves every switch, all 24 rounds and the front
   await page.locator('#highlight-index').fill('63');
   await expect(page.locator('#outline-name')).toHaveText('Slice z=63 · 25 bits');
   await activate(page, '#clear-highlight');
+  await expect(page.locator('#highlight-kind')).toHaveValue('none');
+  await expect(page.locator('#highlight-index')).toBeDisabled();
   await expect(page.locator('#outline-name')).toHaveText('No outline selected.');
+  expect((await stats(page)).highlight).toBeNull();
 });
 
 test('a 360px viewport has no page overflow and keeps the complete lesson touch-usable', async ({ page }) => {
