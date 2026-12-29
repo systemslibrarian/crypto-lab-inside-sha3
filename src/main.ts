@@ -95,7 +95,7 @@ const scene = new Sha3Scene($<HTMLCanvasElement>('#sha3-canvas'), $('#viewport')
   $<HTMLInputElement>('#turn').value = String(Math.round(turn));
   const view = turn === 0 && elevation === 0 ? 'front' : turn === 90 && elevation === 0 ? 'side' : 'overview';
   $('#viewport').dataset.view = view;
-  $('#axis-note').textContent = view === 'front' ? 'Front · x → · y ↓ · z into screen' : view === 'side' ? 'Side · z ← · y ↓' : 'Angled · x / y ↓ / z';
+  $('#axis-note').textContent = view === 'front' ? 'Front · x → · y ↓ · z comes toward you' : view === 'side' ? 'Side · z ← · y ↓' : 'Angled · x / y ↓ / z';
   $('#turn-output').textContent = view === 'front' ? 'Front' : view === 'side' ? 'Side' : `${Math.round(turn)}° turn · ${Math.round(elevation)}° elevation`;
   updateViewText();
 });
@@ -111,20 +111,35 @@ function depthConcealed(): boolean {
 function updateViewText(): void {
   const difference = flipped && !staleInput ? trace[frameIndex].difference : null;
   const view = currentTurn === 0 ? 'Front' : currentTurn === 90 ? 'Side' : 'Angled';
+  const predictingRho = rhoPredictionActive();
+  $('#prediction-controls').hidden = !predictingRho;
   $('#view-announcement').textContent = difference
     ? `${view} view · ${difference.positions} of 25 positions changed · ${depthConcealed() ? 'depth count hidden until you answer' : `${difference.slices} of 64 slices changed`}.`
     : `${view} view · load a message, then flip one bit to compare two runs.`;
-  const ready = rhoPredictionActive() && currentTurn === 0;
+  const ready = predictingRho && currentTurn === 0;
   for (const id of ['#mixed-yes', '#mixed-no']) $<HTMLButtonElement>(id).disabled = !ready;
-  if (rhoPredictionActive() && mixedAnswer) {
+  if (predictingRho && mixedAnswer) {
     const realSlices = buildTrace(message, flippedBit, ALL_STEPS_ON)[25].difference.slices;
     $('#front-finding').textContent = `Answer recorded. Real SHA-3: ${realSlices} of 64 slices. Rho off: ${difference?.slices ?? 0} of 64. Choose Side or move the slider yourself.`;
-  } else if (rhoPredictionActive()) {
+    $('#workspace-result').textContent = `Answer recorded: ${mixedAnswer}. Real SHA-3: ${realSlices} of 64 slices; rho off: ${difference?.slices ?? 0}. Choose Side yourself.`;
+  } else if (predictingRho) {
     $('#front-finding').textContent = currentTurn === 0
-      ? `From the FRONT: ${difference?.positions ?? 0} of 25 positions show a change. Is it mixed? The depth count is hidden until you answer.`
+      ? `From the FRONT: ${difference?.positions ?? 0} of 25 positions show a change. The depth count is hidden until you answer.`
       : 'The depth count is still hidden until you record an answer from the Front. Nothing rotates automatically.';
+    $('#workspace-result').textContent = currentTurn === 0
+      ? 'Rho off is ready at round 5. Judge the Front before the depth count is revealed.'
+      : 'Rho off is ready at round 5. Return to Front to record your judgment; nothing rotates automatically.';
+  } else if (staleInput) {
+    $('#front-finding').textContent = 'The message has unapplied changes. Load it before starting another comparison.';
+  } else if (!flipped) {
+    $('#front-finding').textContent = 'Flip a message bit, or choose an experiment to compare two runs.';
+  } else if (activeExperiment === 'parity') {
+    $('#front-finding').textContent = 'Parity pair running: the two theta contributions cancel. Step through the rounds or jump ahead.';
   } else {
-    $('#front-finding').textContent = 'Choose “Set up rho off · 5 rounds” to begin the front-view experiment.';
+    const off = STEP_NAMES.filter((step) => !switches[step]);
+    $('#front-finding').textContent = off.length
+      ? `Modified run: ${off.join(', ')} off. Step through the trace or run all 24 rounds. The result is not SHA-3.`
+      : 'One message bit flipped. Step through the five Keccak moves or run all 24 rounds.';
   }
 }
 
@@ -411,7 +426,10 @@ function bindControls(): void {
   $('#turn').addEventListener('input', (event) => scene.setTurn(Number((event.target as HTMLInputElement).value)));
   $('#highlight-kind').addEventListener('change', updateHighlight);
   $('#highlight-index').addEventListener('input', updateHighlight);
-  $('#clear-highlight').addEventListener('click', () => { scene.setHighlight(null); $('#outline-name').textContent = 'No outline selected.'; });
+  $('#clear-highlight').addEventListener('click', () => {
+    $<HTMLSelectElement>('#highlight-kind').value = 'none';
+    updateHighlight();
+  });
   $('#reset-lab').addEventListener('click', () => {
     stopPlaying();
     message = encoder.encode(DEFAULT_TEXT);
@@ -428,9 +446,15 @@ function bindControls(): void {
 }
 
 function updateHighlight(): void {
-  const kind = $<HTMLSelectElement>('#highlight-kind').value as 'row' | 'column' | 'lane' | 'slice';
-  const maximum = kind === 'lane' ? 24 : kind === 'slice' ? 63 : 4;
+  const kind = $<HTMLSelectElement>('#highlight-kind').value as 'none' | 'row' | 'column' | 'lane' | 'slice';
   const input = $<HTMLInputElement>('#highlight-index');
+  input.disabled = kind === 'none';
+  if (kind === 'none') {
+    scene.setHighlight(null);
+    $('#outline-name').textContent = 'No outline selected.';
+    return;
+  }
+  const maximum = kind === 'lane' ? 24 : kind === 'slice' ? 63 : 4;
   input.max = String(maximum);
   const index = Math.min(maximum, Number(input.value));
   input.value = String(index);

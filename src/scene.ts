@@ -290,7 +290,7 @@ export class Sha3Scene {
   front(): void { this.camera.zoom = 1; this.setCamera(0, 0); }
   side(): void { this.camera.zoom = 1; this.setCamera(90, 0); }
   overview(): void { this.camera.zoom = 1; this.setCamera(45, 28); }
-  resetCamera(): void { this.front(); }
+  resetCamera(): void { this.overview(); }
   zoom(direction: 'in' | 'out'): void {
     this.camera.zoom = THREE.MathUtils.clamp(this.camera.zoom * (direction === 'in' ? 1.18 : 1 / 1.18), 0.65, 3);
     this.camera.updateProjectionMatrix();
@@ -475,6 +475,7 @@ export class Sha3Scene {
       mode: this.mode,
       zoom: this.camera.zoom,
       thetaGuides: this.guideOutlines.length,
+      highlight: this.highlight ? { ...this.highlight } : null,
     };
   }
 }

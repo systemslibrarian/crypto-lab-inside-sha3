@@ -80,7 +80,12 @@
           <div class="step-panel">
             <div class="button-row playback-row"><button class="button" id="step-back" type="button" disabled>Step back</button><button class="button" id="play" type="button" aria-pressed="false" disabled>Play</button><button class="button button-primary" id="step-forward" type="button" disabled>Step forward</button></div>
             <button class="button button-primary" id="try-rho" type="button">Set up rho off · 5 rounds</button>
-            <p class="limit-note" id="front-finding">Choose “Set up rho off · 5 rounds” to begin the front-view experiment.</p>
+            <p class="limit-note" id="front-finding">Flip a message bit, or choose an experiment to compare two runs.</p>
+            <div class="prediction-controls" id="prediction-controls" hidden>
+              <p id="prediction-question"><strong>Is it mixed?</strong> Record an answer from the front before inspecting the depth count. This is not a score.</p>
+              <div class="button-row prediction-buttons" role="group" aria-label="Does the front view look mixed?"><button class="button" id="mixed-yes" type="button" aria-pressed="false" disabled>Yes, it looks mixed</button><button class="button" id="mixed-no" type="button" aria-pressed="false" disabled>No, I am not convinced</button></div>
+              <p id="mixed-record" role="status" aria-live="polite">No answer recorded.</p>
+            </div>
             <h3 id="round-label">Loaded state · before round 1</h3><p id="step-explanation">The message and padding occupy the rate.</p>
             <p class="theta-guide" id="theta-guide" hidden></p>
             <div class="jump-controls"><div class="field"><label for="jump-round">Jump to a completed round</label><select id="jump-round" disabled><option value="1">Round 1</option><option value="2">Round 2</option><option value="3">Round 3</option><option value="4">Round 4</option><option value="5">Round 5</option><option value="12">Round 12</option><option value="24">Round 24</option></select></div><button class="button" id="jump-button" type="button" disabled>Jump</button><button class="button" id="run-all" type="button" disabled>Run all 24 rounds</button></div>
@@ -88,9 +93,6 @@
           </div>
           <section class="workspace-experiments" aria-labelledby="workspace-experiments-title">
             <h3 id="workspace-experiments-title">Guided experiments</h3>
-            <p><strong>Is it mixed?</strong> Record an answer from the front before inspecting the depth count. This is not a score.</p>
-            <div class="button-row" role="group" aria-label="Does the front view look mixed?"><button class="button" id="mixed-yes" type="button" aria-pressed="false" disabled>Yes, it looks mixed</button><button class="button" id="mixed-no" type="button" aria-pressed="false" disabled>No, I am not convinced</button></div>
-            <p id="mixed-record" role="status" aria-live="polite">No answer recorded.</p>
             <div class="experiment-buttons">
               <button class="button" id="try-theta" type="button">Theta off · 5 rounds</button>
               <button class="button" id="try-parity" type="button">Beat theta · parity pair</button>
@@ -104,7 +106,7 @@
           </section>
           <fieldset class="switch-list"><legend>Independent Keccak steps</legend><label><input id="switch-theta" type="checkbox" checked> Theta · parity</label><label><input id="switch-rho" type="checkbox" checked> Rho · rotations</label><label><input id="switch-pi" type="checkbox" checked> Pi · permutation</label><label><input id="switch-chi" type="checkbox" checked> Chi · nonlinear</label><label><input id="switch-iota" type="checkbox" checked> Iota · constants</label></fieldset>
           <p class="form-message" id="switch-status" role="status" aria-live="polite">All five steps on: real SHA3-256.</p>
-          <div class="outline-tool"><div class="field"><label for="highlight-kind">Outline part of the state</label><select id="highlight-kind"><option value="row">Row · fixed y, z=0</option><option value="column">Column · fixed x</option><option value="lane">Lane · fixed x and y</option><option value="slice">Slice · fixed z</option></select></div><div class="field"><label for="highlight-index">Part number</label><input id="highlight-index" type="number" min="0" max="4" step="1" value="0"></div><button class="button" id="clear-highlight" type="button">Clear outline</button><p id="outline-name">No outline selected.</p></div>
+          <div class="outline-tool"><div class="field"><label for="highlight-kind">Outline part of the state</label><select id="highlight-kind"><option value="none" selected>None · no outline</option><option value="row">Row · fixed y, z=0</option><option value="column">Column · fixed x</option><option value="lane">Lane · fixed x and y</option><option value="slice">Slice · fixed z</option></select></div><div class="field"><label for="highlight-index">Part number</label><input id="highlight-index" type="number" min="0" max="4" step="1" value="0" disabled></div><button class="button" id="clear-highlight" type="button">Clear outline</button><p id="outline-name">No outline selected.</p></div>
           <div id="digest-panel" class="digest-panel" hidden><h3 id="digest-label">SHA3-256 digests</h3><div class="digest-grid"><div><span>Original</span><code id="digest-a"></code></div><div><span>One bit flipped</span><code id="digest-b"></code></div></div><p id="digest-difference"></p><p class="verdict" id="digest-badge" role="status" aria-live="polite" hidden></p></div>
           <details><summary>More detail: state layout, padding and formulas</summary><div class="details-body"><p>Lane (x,y) is number x + 5y. Message byte i contributes bit j to lane floor(i / 8), depth z = 8 × (i mod 8) + j, with j = 0 the lowest bit. SHA3-256 appends byte 0x06, fills to 136 bytes with zeros, then XORs 0x80 into byte 135. The rate is 1,088 bits; the capacity is 512 bits.</p><p>Theta: C[x] is the XOR of five lanes in column x, then A[x,y] ^= C[x−1] ^ rot(C[x+1],1). Pi sends (x,y) to (y,2x+3y mod 5). Chi computes A[x,y] = B[x,y] ^ (~B[x+1,y] &amp; B[x+2,y]). Iota XORs the round constant into lane (0,0). The exact rho offsets and all 24 constants are visible in <code>src/keccak.ts</code>.</p></div></details>
         </div>
