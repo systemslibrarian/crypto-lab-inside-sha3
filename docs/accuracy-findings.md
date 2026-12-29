@@ -1,0 +1,32 @@
+# Accuracy findings
+
+Review date: 2026-12-30. Scope: the five exhibits, SHA3-256 engine, step traces, camera geometry, reading list, negative security claims and test oracles in `brief.md`.
+
+## Sources screened and dispositions
+
+- **NIST FIPS 202, August 2015, doi:10.6028/NIST.FIPS.202.** The official NIST publication page and standard were opened. NIST still listed the August 2015 publication as final when checked on 2026-12-29; its 13 March 2025 planning note says an update is planned. The state layout, five step mappings, round constants, sponge parameters and SHA-3 suffix were retained.
+- **The Keccak reference, January 2011.** The official Keccak Team reference was opened and used for construction and state-geometry context. Numerical test expectations are attributed to the independently supplied list in the brief, not to this document.
+- **Keccak Team figures.** https://keccak.team/figures.html was opened. Its CC BY 4.0 figures informed the row, column, lane and slice vocabulary. This lab draws its own geometry and neither traces nor redistributes those figures.
+- **Bertoni, Daemen, Peeters and Van Assche, “Keccak,” EUROCRYPT 2013.** The Springer record was opened. Authors, LNCS volume 7881, pages 313–314 and DOI `10.1007/978-3-642-38348-9_19` were verified.
+- **KMAC Gate, Hash Zoo, Babel Hash and Random Planes.** All four live related-lab URLs loaded before being included. KMAC Gate’s Keccak source was used to cross-check conventions, not copied as this lab’s interface.
+
+## Checked claims
+
+- Empty, default, flipped, 135-byte, 136-byte and 200-byte known-answer digests match the brief. The last two exercise multiple blocks and catch padding/rate errors.
+- Theta produces the exact eleven supplied coordinates; pi produces the exact eleven supplied coordinates. The first-round sequence is `1, 11, 11, 11, 23, 23`; rounds 1–5 are `23, 367, 811, 753, 781`; round 24 is `778`; the digest difference is 124 bits.
+- Every one of the 88 default-message bit flips produces eleven changes after the first theta. Arbitrary flips are available in the interface and non-printable changed bytes are reported in hex.
+- Every switch-off round-count table matches the brief. Rho off after round 5 has 25 front positions and five slices; real SHA-3 has 25 and 64. Rho off after round 24 occupies 22 slices.
+- Chi off produces one final difference pattern across five deterministic random starting states, while chi on produces five. Iota off commutes with a seven-bit rotation of every lane; iota on does not. Pi off is reported honestly as no failure visible in this picture.
+- The capacity is never described as secret. Half the bits changing is never presented as proof of security. The page and README state that a hash is not encryption and that this is a teaching model, not production crypto.
+- The camera is orthographic. A browser claim reads actual WebGL pixels at projected cube centres and finds 25 painted front positions and five painted side slices; it does not use the text counters as the drawing oracle.
+
+## Changes and blockers
+
+- No expected vector, mathematical identity, security claim or test expectation was weakened to obtain a passing result.
+- An initial one-block conversion passed a 136-byte padded block directly to a function requiring 200 bytes. It was corrected by allocating the 200-byte state and copying the rate block into it. The supplied vectors then passed without changing any expectation.
+- Browser startup in this sandbox initially selected Canvas 2D because a stale `DISPLAY=:99` made ANGLE’s X connection fail. With that stale variable removed, ANGLE/SwiftShader exercised real WebGL2. CI has no such stale display dependency. The fallback remains separately tested rather than substituted for the WebGL claim.
+- Screenshot review found that zero-filled capacity lanes shared the rate lanes’ faint outline colour. They now retain a distinct muted amber outline in Bits view, including before any capacity bit becomes 1.
+- A new animation-geometry test caught an incorrect inverse pi mapping in the visual transition. The engine’s pi permutation was already correct; the animation now uses `sourceX = destinationX + 3·destinationY (mod 5)` and `sourceY = destinationX`, verified for every lane and depth. Rho’s inverse rotation is covered by the same test.
+- Final geometry review found incorrect row/column outline dimensions and no painted fallback outline. Both renderers now share a tested `highlightBox` definition: a row is five bits at fixed y and z=0, a column is five lanes at fixed x, a lane is 64 bits, and a slice is 25 bits.
+- Vite reports the main JavaScript chunk at approximately 502 kB, slightly over its 500 kB warning threshold. The build succeeds; this is a performance warning, not a correctness or test failure.
+- No conflict between the brief and binding template required a teaching or mathematical compromise. Random Planes, KMAC Gate and the catalog repository were not edited.

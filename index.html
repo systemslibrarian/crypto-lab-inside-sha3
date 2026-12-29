@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<script>(function(){try{localStorage.setItem('theme','dark')}catch(e){}document.documentElement.setAttribute('data-theme','dark')})();</script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Open SHA3-256 as 1,600 real bits, flip one message bit, and follow its spread through every Keccak-f[1600] step.">
+<title>Inside SHA-3 — crypto-lab</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🫧</text></svg>">
+</head>
+<body>
+<style>
+  .cl-topbar{--cl-ink:color-mix(in srgb,var(--accent,#35d6bb) 60%,#eafff8);display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:.7rem clamp(.9rem,3vw,2rem);background:#0b1512;border-bottom:1px solid color-mix(in srgb,var(--accent,#35d6bb) 22%,transparent);font-family:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;position:sticky;top:0;z-index:100}
+  .cl-brand{display:flex;align-items:center;gap:.8rem;text-decoration:none}.cl-badge{flex:0 0 auto;display:grid;place-items:center;width:40px;height:40px;border:1.5px solid var(--accent,#35d6bb);border-radius:10px;color:var(--cl-ink);font-weight:700;font-size:.95rem;letter-spacing:.05em}.cl-brand-text{display:flex;flex-direction:column;line-height:1.15}.cl-title{color:#eafff8;font-weight:700;font-size:1.05rem;letter-spacing:.12em}.cl-sub{color:#8fb7ac;font-size:.72rem;letter-spacing:.04em}.cl-actions{display:flex;align-items:center;gap:.5rem}.cl-btn{display:inline-flex;align-items:center;justify-content:center;gap:.4rem;height:44px;min-height:44px;padding:.5rem .85rem;border-radius:10px;border:1px solid color-mix(in srgb,var(--cl-ink) 70%,transparent);background:transparent;color:var(--cl-ink);cursor:pointer;font:inherit;font-size:.78rem;font-weight:700;line-height:1;letter-spacing:.1em;text-transform:uppercase;text-decoration:none;white-space:nowrap;transition:background .15s,border-color .15s,color .15s}.cl-btn:hover{background:color-mix(in srgb,var(--accent,#35d6bb) 14%,transparent);border-color:var(--accent,#35d6bb);color:#eafff8}.cl-btn svg{display:block;flex:0 0 15px;width:15px;height:15px}
+  .cl-skip-link{position:absolute;left:.5rem;top:-4rem;z-index:101;padding:.55rem 1rem;border-radius:0 0 10px 10px;background:#eafff8;color:#0b1512;font-family:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;font-weight:700;font-size:.8rem;letter-spacing:.04em;text-decoration:none;transition:top .15s ease}.cl-skip-link:focus{top:0;outline:2px solid var(--accent,#35d6bb);outline-offset:2px}
+  @media(max-width:560px){.cl-sub{display:none}.cl-btn span{display:none}.cl-btn svg{margin:0}}
+  @media(pointer:coarse){.cl-btn{min-height:44px}}
+  @media(pointer:coarse) and (min-width:380px){.cl-btn{min-width:44px}}
+</style>
+<a class="cl-skip-link" href="#app">Skip to content</a>
+<header class="cl-topbar" role="banner" aria-label="Crypto Lab">
+  <a class="cl-brand" href="https://crypto-lab.systemslibrarian.dev/"><span class="cl-badge">CL</span><span class="cl-brand-text"><span class="cl-title">CRYPTO LAB</span><span class="cl-sub">systemslibrarian.dev</span></span></a>
+  <nav class="cl-actions" aria-label="Crypto Lab navigation">
+    <a class="cl-btn" href="https://crypto-lab.systemslibrarian.dev/" aria-label="Crypto Lab menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg><span>Menu</span></a>
+    <a class="cl-btn" href="https://github.com/systemslibrarian/crypto-lab-inside-sha3" target="_blank" rel="noopener" aria-label="View this project on GitHub"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5C5.7.5.5 5.7.5 12c0 5.1 3.3 9.4 7.9 10.9.6.1.8-.2.8-.6v-2c-3.2.7-3.9-1.4-3.9-1.4-.5-1.3-1.3-1.7-1.3-1.7-1.1-.7 0-.7 0-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.7 1.3 3.4 1 .1-.8.4-1.3.7-1.6-2.6-.3-5.3-1.3-5.3-5.7 0-1.3.5-2.3 1.2-3.1-.1-.3-.5-1.5.1-3.1 0 0 1-.3 3.3 1.2a11.4 11.4 0 0 1 6 0C17.3 5 18.3 5.3 18.3 5.3c.6 1.6.2 2.8.1 3.1.8.8 1.2 1.8 1.2 3.1 0 4.4-2.7 5.4-5.3 5.7.4.4.8 1.1.8 2.2v3.3c0 .4.2.7.8.6 4.6-1.5 7.9-5.8 7.9-10.9C23.5 5.7 18.3.5 12 .5z"/></svg><span>GitHub</span></a>
+  </nav>
+</header>
+<div class="page-column">
+  <header class="cl-hero" role="group" aria-label="Inside SHA-3 introduction">
+    <div class="cl-hero-main"><h1 class="cl-hero-title">Inside SHA-3</h1><p class="cl-hero-sub">SHA3-256 · Keccak-f[1600] · FIPS 202</p><p class="cl-hero-desc">Opens SHA3-256 as a 5 × 5 × 64 block of bits, flips one bit of the message, and follows the change until it has spread through the whole block.</p></div>
+    <aside class="cl-hero-why" aria-label="Why it matters"><span class="cl-hero-why-label">WHY IT MATTERS</span><p class="cl-hero-why-text">A tiny edit should not produce a tiny, traceable change in a hash. Looking inside the mixing steps shows why diffusion matters—and why a healthy-looking picture still does not prove security.</p></aside>
+  </header>
+  <nav class="exhibit-strip" aria-label="Exhibits"><ol role="list">
+    <li role="listitem"><a class="exhibit-strip-item" href="#load"><span class="exhibit-strip-num" aria-hidden="true">01</span><span>Load &amp; flip</span></a></li>
+    <li role="listitem"><a class="exhibit-strip-item" href="#step"><span class="exhibit-strip-num" aria-hidden="true">02</span><span>Step inside</span></a></li>
+    <li role="listitem"><a class="exhibit-strip-item" href="#break"><span class="exhibit-strip-num" aria-hidden="true">03</span><span>Break &amp; turn</span></a></li>
+    <li role="listitem"><a class="exhibit-strip-item" href="#switches"><span class="exhibit-strip-num" aria-hidden="true">04</span><span>Other switches</span></a></li>
+    <li role="listitem"><a class="exhibit-strip-item" href="#explain"><span class="exhibit-strip-num" aria-hidden="true">05</span><span>Explain</span></a></li>
+  </ol></nav>
+  <main id="app" tabindex="-1">
+    <section class="exhibit" id="load" aria-labelledby="load-title">
+      <p class="section-kicker">ONE MESSAGE. ONE CHANGED BIT. TWO REAL RUNS.</p><h2 id="load-title">Load a message, then flip one bit.</h2>
+      <p>SHA-3 is a hash, not encryption: there is no key, and nothing here can be “decrypted.” The small cubes are the actual bits in its working state. The first 17 lanes are the <strong>rate</strong>, which the message can reach directly; the other 8 are the <strong>capacity</strong>, which it never touches directly.</p>
+      <form id="message-form" class="message-form" novalidate>
+        <div class="field"><label for="message">Message · 0 to 135 UTF-8 bytes</label><textarea id="message" rows="2" maxlength="400" spellcheck="false">GOD IS LOVE</textarea><small id="byte-count">11 of 135 UTF-8 bytes</small></div>
+        <button class="button button-primary" type="submit">Load message</button>
+      </form>
+      <p class="form-message" id="message-status" role="status" aria-live="polite">Default message loaded.</p>
+      <div class="flip-controls">
+        <div class="field"><label for="flip-bit">Message bit to flip</label><select id="flip-bit"></select></div>
+        <button class="button button-primary" id="flip-button" type="button">Flip selected bit</button>
+        <button class="button" id="reset-lab" type="button">Reset lab</button>
+      </div>
+      <p>The default first flip changes <strong>GOD IS LOVE</strong> into <strong>FOD IS LOVE</strong>: one real bit, at lane (0,0), depth 0. Choose any other message bit to run the same experiment.</p>
+    </section>
+
+    <section class="exhibit" id="step" aria-labelledby="step-title">
+      <p class="section-kicker">FIVE MOVES, REPEATED FOR 24 ROUNDS</p><h2 id="step-title">Watch the change move in three directions.</h2>
+      <p>Use <strong>Bits</strong> to see the original state: 1s are solid and 0s are faint. After a flip, <strong>Changes</strong> compares two runs and lights only cubes that differ. The numbers are always printed as well as drawn.</p>
+      <div class="scene-toolbar" role="group" aria-label="State and camera controls">
+        <button class="button" id="mode-bits" type="button" aria-pressed="true">Bits</button><button class="button" id="mode-changes" type="button" aria-pressed="false" disabled>Changes</button>
+        <span class="toolbar-separator" aria-hidden="true"></span>
+        <button class="button" id="front" type="button">Front</button><button class="button" id="side" type="button">Side</button><button class="button" id="overview" type="button">Overview</button><button class="button" id="camera-reset" type="button">Reset</button>
+      </div>
+      <div class="viewport" id="viewport"><canvas id="sha3-canvas" tabindex="0" aria-label="Interactive 3D SHA-3 state. Drag to turn; arrow keys rotate, F selects Front, S selects Side, Home selects Overview, and plus or minus zooms.">A 5 by 5 by 64 block of SHA-3 state bits. All operations are also available through the labelled buttons and text readouts.</canvas><span class="axis-note" aria-hidden="true">x → · y ↑ · z depth</span><span class="canvas-hint">DRAG TO TURN · F FRONT · S SIDE</span></div>
+      <div class="turn-control"><div class="label-row"><label for="turn">Turn the block</label><output id="turn-output" for="turn">45° turn · 28° elevation</output></div><input id="turn" type="range" min="0" max="90" step="1" value="45"><div class="range-labels" aria-hidden="true"><span>Front · along depth</span><span>Side · across depth</span></div></div>
+      <div class="zoom-controls" role="group" aria-label="Camera zoom"><button class="button" id="zoom-out" type="button">Zoom out</button><button class="button" id="zoom-in" type="button">Zoom in</button></div>
+      <p class="view-announcement" id="view-announcement" role="status" aria-live="polite">Angled view · load a message, then flip one bit.</p>
+      <div class="measurement-grid">
+        <div class="measurement"><span>Changed bits</span><strong id="changed-bits">—</strong><small>out of 1,600</small></div>
+        <div class="measurement"><span>Changed front positions</span><strong id="changed-positions">— / 25</strong><small>a position is lit if any of its 64 cubes differs</small></div>
+        <div class="measurement"><span>Changed depth slices</span><strong id="changed-slices">— / 64</strong><small id="renderer-used">Building view…</small></div>
+      </div>
+      <div class="outline-tool"><div class="field"><label for="highlight-kind">Outline part of the state</label><select id="highlight-kind"><option value="row">Row · fixed y, z=0</option><option value="column">Column · fixed x</option><option value="lane">Lane · fixed x and y</option><option value="slice">Slice · fixed z</option></select></div><div class="field"><label for="highlight-index">Part number</label><input id="highlight-index" type="number" min="0" max="4" step="1" value="0"></div><button class="button" id="clear-highlight" type="button">Clear outline</button><p id="outline-name">No outline selected.</p></div>
+      <div class="step-panel">
+        <h3 id="round-label">Loaded state · before round 1</h3><p id="step-explanation">The message and padding occupy the rate.</p>
+        <div class="button-row"><button class="button" id="step-back" type="button" disabled>Step back</button><button class="button" id="play" type="button" aria-pressed="false" disabled>Play</button><button class="button button-primary" id="step-forward" type="button" disabled>Step forward</button></div>
+        <div class="jump-controls"><div class="field"><label for="jump-round">Jump to a completed round</label><select id="jump-round" disabled><option value="1">Round 1</option><option value="2">Round 2</option><option value="3">Round 3</option><option value="4">Round 4</option><option value="5">Round 5</option><option value="12">Round 12</option><option value="24">Round 24</option></select></div><button class="button" id="jump-button" type="button" disabled>Jump</button><button class="button" id="run-all" type="button" disabled>Run all 24 rounds</button></div>
+        <p class="step-history" id="step-history">No steps taken yet.</p><p class="view-announcement" id="state-status" role="status" aria-live="polite">Loaded 11 bytes.</p>
+      </div>
+      <div id="digest-panel" class="digest-panel" hidden><h3 id="digest-label">SHA3-256 digests</h3><div class="digest-grid"><div><span>Original</span><code id="digest-a"></code></div><div><span>One bit flipped</span><code id="digest-b"></code></div></div><p id="digest-difference"></p><p class="verdict" id="digest-badge" role="status" aria-live="polite" hidden></p></div>
+      <details><summary>More detail: state layout, padding and formulas</summary><div class="details-body"><p>Lane (x,y) is number x + 5y. Message byte i contributes bit j to lane floor(i / 8), depth z = 8 × (i mod 8) + j, with j = 0 the lowest bit. SHA3-256 appends byte 0x06, fills to 136 bytes with zeros, then XORs 0x80 into byte 135. The rate is 1,088 bits; the capacity is 512 bits.</p><p>Theta: C[x] is the XOR of five lanes in column x, then A[x,y] ^= C[x−1] ^ rot(C[x+1],1). Pi sends (x,y) to (y,2x+3y mod 5). Chi computes A[x,y] = B[x,y] ^ (~B[x+1,y] &amp; B[x+2,y]). Iota XORs the round constant into lane (0,0). The exact rho offsets and all 24 constants are visible in <code>src/keccak.ts</code>.</p></div></details>
+    </section>
+
+    <section class="exhibit" id="break" aria-labelledby="break-title">
+      <p class="section-kicker">THE FRONT VIEW CAN FOOL YOU</p><h2 id="break-title">Switch rho off. Judge the front. Then turn it yourself.</h2>
+      <p>Rho moves bits along each lane’s depth. Without it, the front projection can still look full while the depth tells another story. The camera will never turn automatically.</p>
+      <button class="button button-primary" id="try-rho" type="button">Set up rho off · 5 rounds</button>
+      <p class="limit-note" id="front-finding">Choose “Set up rho off · 5 rounds” to begin the front-view experiment.</p>
+      <p><strong>Is it mixed?</strong> Record an answer from the front before looking from the side. This is not a score.</p>
+      <div class="button-row" role="group" aria-label="Does the front view look mixed?"><button class="button" id="mixed-yes" type="button" aria-pressed="false" disabled>Yes, it looks mixed</button><button class="button" id="mixed-no" type="button" aria-pressed="false" disabled>No, I am not convinced</button></div>
+      <p id="mixed-record" role="status" aria-live="polite">No answer recorded.</p>
+      <p>Now use <strong>Side</strong> or the <strong>Turn the block</strong> slider above. Compare the printed position and slice counts with what is actually drawn.</p>
+    </section>
+
+    <section class="exhibit" id="switches" aria-labelledby="switches-title">
+      <p class="section-kicker">BREAK ONE MECHANISM AT A TIME</p><h2 id="switches-title">Spreading is necessary. It is not enough.</h2>
+      <p>“Off” skips that step in every round of both copies. Any switched-off result is a modified permutation, not SHA-3.</p>
+      <fieldset class="switch-list"><legend>Keccak steps</legend><label><input id="switch-theta" type="checkbox" checked> Theta · column parity</label><label><input id="switch-rho" type="checkbox" checked> Rho · lane rotations</label><label><input id="switch-pi" type="checkbox" checked> Pi · lane permutation</label><label><input id="switch-chi" type="checkbox" checked> Chi · nonlinear rows</label><label><input id="switch-iota" type="checkbox" checked> Iota · round constants</label></fieldset>
+      <p class="form-message" id="switch-status" role="status" aria-live="polite">All five steps on: real SHA3-256.</p>
+      <div class="experiment-grid">
+        <article><h3>Theta off · the change crawls</h3><p>Column parity is a fast way to spread a local change. Remove it and watch the bit counts grow slowly.</p><button class="button" id="try-theta" type="button">Run theta off · 5 rounds</button><p class="experiment-result" id="theta-result">Not run.</p></article>
+        <article><h3>Rho off · depth stays thin</h3><p>The main experiment above measures the same state from two directions. Use its dynamic counts rather than assuming every flip gives the same shape.</p><a class="text-link" href="#break">Go to the rho experiment</a></article>
+        <article><h3>Chi off · diffusion without nonlinear mixing</h3><p>The picture spreads quickly, but the final difference pattern no longer depends on the starting message in the same way. Test five messages rather than trusting the picture.</p><div class="button-row"><button class="button" id="try-chi" type="button">Run chi off · 24 rounds</button><button class="button" id="chi-result-button" type="button">Compare five messages</button></div><p class="experiment-result" id="chi-result">Not run.</p></article>
+        <article><h3>Iota off · a symmetry survives</h3><p>The counts can look normal while rotating the whole block before the rounds has the same effect as rotating it afterwards.</p><div class="button-row"><button class="button" id="try-iota" type="button">Run iota off · 24 rounds</button><button class="button" id="iota-result-button" type="button">Run symmetry check</button></div><p class="experiment-result" id="iota-result">Not run.</p></article>
+        <article><h3>Pi off · no invented failure</h3><p>This picture does <strong>not</strong> show a failure with pi off. It still spreads. The honest conclusion is that this particular view cannot diagnose every missing step.</p><button class="button" id="try-pi" type="button">Run pi off · 5 rounds</button><p class="experiment-result" id="pi-result">Not run.</p></article>
+      </div>
+    </section>
+
+    <section class="exhibit" id="explain" aria-labelledby="explain-title">
+      <p class="section-kicker">THE TAKEAWAY</p><h2 id="explain-title">Why did the front view fool you?</h2>
+      <details><summary>Reveal a short model answer</summary><div class="details-body"><p>The front projection collapses all 64 depth slices onto 25 positions. If even one changed cube sits at a depth, its whole front position is lit. Many occupied positions therefore hide how few slices are occupied. The side view preserves depth, so the thin slab becomes visible.</p></div></details>
+      <p class="limit-note" id="negative-claim"><strong>Half the bits changing does not prove a hash is secure.</strong> Chi off shows why: a change can spread throughout the state while the construction retains simple XOR structure. Likewise, a full front view does not prove full-depth mixing.</p>
+      <p>This lab implements real SHA3-256 and Keccak-f[1600] for inspection. It does not establish collision resistance, preimage resistance, unpredictability of a particular implementation, or production readiness.</p>
+      <div class="scope-note"><strong>Teaching model, not production crypto.</strong> The interface handles one-block messages; the engine is also tested on multiple blocks. SHAKE, cSHAKE, KMAC, multi-block editing, collision attacks, speed comparisons and a Python Challenge are deliberately outside this lab. For keyed and extendable-output sponge modes, visit <a href="https://systemslibrarian.github.io/crypto-lab-kmac-gate/">KMAC Gate</a>.<!-- [extension] point: mount a future shared Challenge here without changing the engine. --></div>
+    </section>
+  </main>
+  <!-- BEGIN GENERATED FURTHER READING -->
+
+<section id="further-reading" aria-labelledby="further-reading-title">
+    <h2 id="further-reading-title">Further reading</h2>
+    <p>The research papers and specifications behind this lab: where each construction comes from, the attacks and analyses that test it, and the standards it follows. Each note says what that source adds to this lab.</p>
+    <ul role="list">
+      <li><strong>SHA3-256 and Keccak-f[1600].</strong> National Institute of Standards and Technology. SHA-3 Standard: Permutation-Based Hash and Extendable-Output Functions. Federal Information Processing Standards Publication 202, August 2015. <a href="https://doi.org/10.6028/NIST.FIPS.202" target="_blank" rel="noopener noreferrer">doi:10.6028/NIST.FIPS.202</a>. Sections 3 and 5 define the state, five step mappings, round constants, sponge parameters and SHA-3 domain suffix used by the executable model. NIST’s page, checked 29 December 2026, still lists August 2015 as the final publication and carries a 13 March 2025 planning note that an update is planned.</li>
+      <li><strong>The Keccak reference.</strong> Guido Bertoni, Joan Daemen, Michaël Peeters and Gilles Van Assche. The Keccak reference. SHA-3 competition (round 3), January 2011. <a href="https://keccak.team/keccak-reference.html" target="_blank" rel="noopener noreferrer">Official Keccak reference</a>. The designers’ reference motivates the state geometry and the separate roles of the five step mappings; this lab’s exact expected counts come from its independently supplied test list, not from this document.</li>
+      <li><strong>State and step figures.</strong> Keccak Team. Keccak figures: the Keccak-f state, pieces of state, and step mappings. Official Keccak Team figures page. <a href="https://keccak.team/figures.html" target="_blank" rel="noopener noreferrer">Official Keccak figures</a>. Checked for the row, column, lane and slice vocabulary and the direction of each step. The lab draws its own instanced geometry and does not trace or redistribute these CC BY 4.0 figures.</li>
+      <li><strong>The EUROCRYPT Keccak paper.</strong> Guido Bertoni, Joan Daemen, Michaël Peeters and Gilles Van Assche. Keccak. Advances in Cryptology — EUROCRYPT 2013, Lecture Notes in Computer Science 7881, pp. 313–314, 2013. <a href="https://doi.org/10.1007/978-3-642-38348-9_19" target="_blank" rel="noopener noreferrer">doi:10.1007/978-3-642-38348-9_19</a>. The published conference record for Keccak, with authors, venue, volume, pages and DOI checked against Springer on 29 December 2026. It supplies construction context, not the lab’s numerical test vectors.</li>
+    </ul>
+  </section>
+
+<!-- END GENERATED FURTHER READING -->
+  <!-- BEGIN GENERATED RELATED DEMOS -->
+
+<nav class="related-demos" aria-labelledby="related-demos-title">
+    <h2 id="related-demos-title">Related demos</h2>
+    <ul role="list">
+      <li><a href="https://systemslibrarian.github.io/crypto-lab-kmac-gate/">KMAC Gate</a></li>
+      <li><a href="https://systemslibrarian.github.io/crypto-lab-hash-zoo/">Hash Zoo</a></li>
+      <li><a href="https://systemslibrarian.github.io/crypto-lab-babel-hash/">Babel Hash</a></li>
+      <li><a href="https://systemslibrarian.github.io/crypto-lab-random-planes/">Random Planes</a></li>
+    </ul>
+  </nav>
+
+<!-- END GENERATED RELATED DEMOS -->
+  <footer class="scripture-footer"><p>So whether you eat or drink or whatever you do, do it all for the glory of God. — 1 Corinthians 10:31</p></footer>
+</div>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>
