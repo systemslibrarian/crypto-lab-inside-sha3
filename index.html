@@ -31,118 +31,150 @@
     <aside class="cl-hero-why" aria-label="Why it matters"><span class="cl-hero-why-label">WHY IT MATTERS</span><p class="cl-hero-why-text">A tiny edit should not produce a tiny, traceable change in a hash. Looking inside the mixing steps shows why diffusion matters—and why a healthy-looking picture still does not prove security.</p></aside>
   </header>
   <nav class="exhibit-strip" aria-label="Exhibits"><ol role="list">
-    <li role="listitem"><a class="exhibit-strip-item" href="#load"><span class="exhibit-strip-num" aria-hidden="true">01</span><span>Load &amp; flip</span></a></li>
-    <li role="listitem"><a class="exhibit-strip-item" href="#step"><span class="exhibit-strip-num" aria-hidden="true">02</span><span>Step inside</span></a></li>
-    <li role="listitem"><a class="exhibit-strip-item" href="#break"><span class="exhibit-strip-num" aria-hidden="true">03</span><span>Break &amp; turn</span></a></li>
-    <li role="listitem"><a class="exhibit-strip-item" href="#switches"><span class="exhibit-strip-num" aria-hidden="true">04</span><span>Other switches</span></a></li>
-    <li role="listitem"><a class="exhibit-strip-item" href="#explain"><span class="exhibit-strip-num" aria-hidden="true">05</span><span>Explain</span></a></li>
+    <li role="listitem"><a class="exhibit-strip-item" href="#follow"><span class="exhibit-strip-num" aria-hidden="true">01</span><span>Follow one bit</span></a></li>
+    <li role="listitem"><a class="exhibit-strip-item" href="#switches"><span class="exhibit-strip-num" aria-hidden="true">02</span><span>Break a step</span></a></li>
+    <li role="listitem"><a class="exhibit-strip-item" href="#explain"><span class="exhibit-strip-num" aria-hidden="true">03</span><span>Explain it</span></a></li>
   </ol></nav>
   <main id="app" tabindex="-1">
-    <section class="exhibit" id="load" aria-labelledby="load-title">
-      <p class="section-kicker">ONE MESSAGE. ONE CHANGED BIT. TWO REAL RUNS.</p><h2 id="load-title">Load a message, then flip one bit.</h2>
-      <p>SHA-3 is a hash, not encryption: there is no key, and nothing here can be “decrypted.” The small cubes are the actual bits in its working state. The first 17 lanes are the <strong>rate</strong>, which the message can reach directly; the other 8 are the <strong>capacity</strong>, which it never touches directly.</p>
-      <form id="message-form" class="message-form" novalidate>
-        <div class="field"><label for="message">Message · 0 to 135 UTF-8 bytes</label><textarea id="message" rows="2" maxlength="400" spellcheck="false">GOD IS LOVE</textarea><small id="byte-count">11 of 135 UTF-8 bytes</small></div>
-        <button class="button button-primary" type="submit">Load message</button>
-      </form>
-      <p class="form-message" id="message-status" role="status" aria-live="polite">Default message loaded.</p>
-      <div class="flip-controls">
-        <div class="field"><label for="flip-bit">Message bit to flip</label><select id="flip-bit"></select></div>
-        <button class="button button-primary" id="flip-button" type="button">Flip selected bit</button>
-        <button class="button" id="reset-lab" type="button">Start over</button>
-      </div>
-      <p>The default first flip changes <strong>GOD IS LOVE</strong> into <strong>FOD IS LOVE</strong>: one real bit, at lane (0,0), depth 0. Choose any other message bit to run the same experiment.</p>
-    </section>
-
-    <section class="exhibit" id="step" aria-labelledby="step-title">
-      <p class="section-kicker">FIVE MOVES, REPEATED 24 ROUNDS</p><h2 id="step-title">Work the block without losing sight of it.</h2>
-      <p>Use Bits to see the original state: 1s are solid and 0s are faint. After a flip, Changes compares two runs and lights only cubes that differ. The numbers are printed as well as drawn; the rho prediction temporarily hides only its depth answer.</p>
-      <div class="step-workspace">
+    <section class="exhibit" id="follow" aria-labelledby="follow-title">
+      <div class="step-workspace" id="workspace">
+        <div class="workspace-intro">
+          <h2 id="follow-title">Flip one bit and follow it.</h2>
+          <p>SHA-3 is a hash, not encryption: there is no key, and nothing here can be “decrypted.” Each small cube is one real bit of the block it mixes.</p>
+        </div>
         <div class="scene-pane">
           <div class="scene-visual">
             <div class="scene-toolbar" role="group" aria-label="State and camera controls">
               <button class="button" id="mode-bits" type="button" aria-pressed="true">Bits</button><button class="button" id="mode-changes" type="button" aria-pressed="false" disabled>Changes</button>
               <span class="toolbar-separator" aria-hidden="true"></span>
-              <button class="button" id="front" type="button">Front</button><button class="button" id="side" type="button">Side</button><button class="button" id="overview" type="button">Overview</button><button class="button" id="camera-reset" type="button">Reset view</button>
+              <button class="button" id="front" type="button">Front</button><button class="button" id="side" type="button">Side</button><button class="button" id="overview" type="button">Overview</button>
             </div>
-            <div class="viewport" id="viewport" data-view="overview"><canvas id="sha3-canvas" tabindex="0" aria-label="Interactive 3D SHA-3 state. Drag to turn; arrow keys rotate, F selects Front, S selects Side, Home selects Overview, and plus or minus zooms.">A 5 by 5 by 64 block of SHA-3 state bits. All operations are also available through the labelled buttons and text readouts.</canvas><span class="axis-note" id="axis-note" aria-hidden="true">Angled · x / y ↓ / z</span><span class="canvas-hint" aria-hidden="true">DRAG TO TURN · F FRONT · S SIDE</span></div>
+            <div class="viewport" id="viewport" data-view="overview"><canvas id="sha3-canvas" tabindex="0" aria-label="Interactive 3D SHA-3 state. Drag to turn; arrow keys rotate, F selects Front, S selects Side, Home selects Overview, and plus or minus zooms.">A 5 by 5 by 64 block of SHA-3 state bits. All operations are also available through the labelled buttons and text readouts.</canvas><span class="axis-note" id="axis-note" aria-hidden="true">Angled · x / y ↓ / z</span><span class="replay-note" id="replay-note" role="status" hidden>Before this step</span><span class="canvas-hint" aria-hidden="true">DRAG TO TURN · F FRONT · S SIDE</span></div>
+            <ul class="color-key" id="color-key" role="list" aria-label="Color key"></ul>
+            <div class="measurement-grid">
+              <div class="measurement"><span>Changed bits</span><strong id="changed-bits">—</strong></div>
+              <div class="measurement"><span>Front positions</span><strong id="changed-positions">— / 25</strong></div>
+              <div class="measurement"><span>Depth slices</span><strong id="changed-slices">— / 64</strong></div>
+            </div>
+            <div class="playback-row" id="playback-row" role="group" aria-label="Step through the mixing" hidden><button class="button" id="step-back" type="button" disabled>Step back</button><button class="button" id="replay" type="button" disabled>Replay this step</button><button class="button button-primary" id="step-forward" type="button" disabled>Step forward</button></div>
           </div>
           <div class="turn-control"><div class="label-row"><label for="turn">Turn the block</label><output id="turn-output" for="turn">45° turn · 28° elevation</output></div><input id="turn" type="range" min="0" max="90" step="1" value="45"><div class="range-labels" aria-hidden="true"><span>Front · along depth</span><span>Side · across depth</span></div></div>
-          <div class="zoom-controls"><button class="button" id="zoom-out" type="button">Zoom out</button><button class="button" id="zoom-in" type="button">Zoom in</button></div>
-          <p class="view-announcement" id="view-announcement" role="status" aria-live="polite">Angled view · load a message, then flip one bit to compare two runs.</p>
-          <div class="measurement-grid">
-            <div class="measurement"><span>Changed bits</span><strong id="changed-bits">—</strong><small>out of 1,600</small></div>
-            <div class="measurement"><span>Changed front positions</span><strong id="changed-positions">— / 25</strong><small>a position is lit if any of its 64 cubes differs</small></div>
-            <div class="measurement"><span>Changed depth slices</span><strong id="changed-slices">— / 64</strong><small id="renderer-used">Building view…</small></div>
-          </div>
+          <p class="visually-hidden" id="view-announcement" role="status" aria-live="polite">Angled view · load a message, then flip one bit to compare two runs.</p>
         </div>
-        <div class="step-controls" role="group" aria-label="Step, experiment and switch controls">
-          <div class="step-panel">
-            <div class="button-row playback-row"><button class="button" id="step-back" type="button" disabled>Step back</button><button class="button" id="play" type="button" aria-pressed="false" disabled>Play</button><button class="button button-primary" id="step-forward" type="button" disabled>Step forward</button></div>
-            <button class="button button-primary" id="try-rho" type="button">Set up rho off · 5 rounds</button>
-            <p class="limit-note" id="front-finding">Flip a message bit, or choose an experiment to compare two runs.</p>
-            <div class="prediction-controls" id="prediction-controls" hidden>
-              <p id="prediction-question"><strong>Is it mixed?</strong> Answer from the front, before you see the depth count. This is not a score.</p>
-              <div class="button-row prediction-buttons" role="group" aria-label="Does the front view look mixed?"><button class="button" id="mixed-yes" type="button" aria-pressed="false" disabled>Yes, it’s mixed</button><button class="button" id="mixed-no" type="button" aria-pressed="false" disabled>No, not convinced</button></div>
-              <p id="mixed-record" role="status" aria-live="polite">No answer recorded.</p>
-            </div>
-            <h3 id="round-label">Loaded state · before round 1</h3><p id="step-explanation">The message and padding occupy the rate.</p>
-            <p class="theta-guide" id="theta-guide" hidden></p>
-            <div class="jump-controls"><div class="field"><label for="jump-round">Jump to a completed round</label><select id="jump-round" disabled><option value="1">Round 1</option><option value="2">Round 2</option><option value="3">Round 3</option><option value="4">Round 4</option><option value="5">Round 5</option><option value="12">Round 12</option><option value="24">Round 24</option></select></div><button class="button" id="jump-button" type="button" disabled>Jump</button><button class="button" id="run-all" type="button" disabled>Run all 24 rounds</button></div>
-            <p class="step-history" id="step-history">No steps taken yet.</p><p class="view-announcement" id="state-status" role="status" aria-live="polite">Loaded 11 bytes.</p>
-          </div>
-          <section class="workspace-experiments" aria-labelledby="workspace-experiments-title">
-            <h3 id="workspace-experiments-title">Guided experiments</h3>
-            <div class="experiment-buttons">
-              <button class="button" id="try-theta" type="button">Theta off · 5 rounds</button>
-              <button class="button" id="try-parity" type="button">Beat theta · parity pair</button>
-              <button class="button" id="try-chi" type="button">Chi off · 24 rounds</button>
-              <button class="button" id="chi-result-button" type="button">Compare five messages</button>
-              <button class="button" id="try-iota" type="button">Iota off · 24 rounds</button>
-              <button class="button" id="iota-result-button" type="button">Check symmetry</button>
-              <button class="button" id="try-pi" type="button">Pi off · 5 rounds</button>
-            </div>
-            <p class="experiment-result" id="workspace-result" role="status" aria-live="polite">Choose an experiment.</p>
-          </section>
-          <fieldset class="switch-list"><legend>Independent Keccak steps</legend><label><input id="switch-theta" type="checkbox" checked> Theta · parity</label><label><input id="switch-rho" type="checkbox" checked> Rho · rotations</label><label><input id="switch-pi" type="checkbox" checked> Pi · permutation</label><label><input id="switch-chi" type="checkbox" checked> Chi · nonlinear</label><label><input id="switch-iota" type="checkbox" checked> Iota · constants</label></fieldset>
-          <p class="form-message" id="switch-status" role="status" aria-live="polite">All five steps on: real SHA3-256.</p>
-          <div class="outline-tool"><div class="field"><label for="highlight-kind">Outline part of the state</label><select id="highlight-kind"><option value="none" selected>None · no outline</option><option value="row">Row · fixed y, z=0</option><option value="column">Column · fixed x</option><option value="lane">Lane · fixed x and y</option><option value="slice">Slice · fixed z</option></select></div><div class="field"><label for="highlight-index">Part number</label><input id="highlight-index" type="number" min="0" max="4" step="1" value="0" disabled></div><button class="button" id="clear-highlight" type="button">Clear outline</button><p id="outline-name">No outline selected.</p></div>
+
+        <div class="step-controls" role="group" aria-label="Guided path and step controls">
+          <ol class="path" id="path" role="list" aria-label="Guided path">
+            <li class="path-step" role="listitem" data-step="1" data-state="current">
+              <h3 class="path-heading"><button id="path-1" type="button" aria-expanded="true" aria-controls="path-body-1"><span class="path-num" aria-hidden="true">1</span><span>Flip one bit</span><span class="path-done" hidden>Done</span></button></h3>
+              <div class="path-body" id="path-body-1">
+                <form id="message-form" class="message-form" novalidate>
+                  <div class="field"><label for="message">Message · 0 to 135 UTF-8 bytes</label><textarea id="message" rows="1" maxlength="400" spellcheck="false">GOD IS LOVE</textarea><small id="byte-count">11 of 135 UTF-8 bytes</small></div>
+                  <button class="button button-primary" id="load-message" type="submit" hidden>Load message</button>
+                </form>
+                <p class="form-message" id="message-status" role="status" aria-live="polite"></p>
+                <p id="flip-note">One bit turns “G” into “F”.</p>
+                <button class="button button-primary button-wide" id="flip-button" type="button">Flip one bit</button>
+                <p class="form-message" id="capacity-note">The message and its padding fill the first 17 lanes, called the rate. The other 8 are the capacity. The capacity is not secret; the message simply never touches it directly.</p>
+              </div>
+            </li>
+            <li class="path-step" role="listitem" data-step="2" data-state="todo">
+              <h3 class="path-heading"><button id="path-2" type="button" aria-expanded="false" aria-controls="path-body-2"><span class="path-num" aria-hidden="true">2</span><span>Step through a round</span><span class="path-done" hidden>Done</span></button></h3>
+              <div class="path-body" id="path-body-2" hidden>
+                <p class="experiment-result" id="workspace-result" role="status" aria-live="polite" hidden></p>
+                <p class="limit-note" id="front-finding" hidden></p>
+                <h4 id="round-label" tabindex="-1">Loaded state · before round 1</h4>
+                <p id="step-explanation">Two copies now run side by side.</p>
+                <p id="step-prompt">Press <strong>Step forward</strong> under the block. Five steps make one round, and SHA-3 runs 24 rounds.</p>
+                <p class="theta-guide" id="theta-guide" hidden></p>
+                <button class="button button-primary button-wide" id="path-next" type="button" hidden>Next: turn one step off</button>
+                <p class="step-history" id="step-history">No steps taken yet.</p>
+                <div class="button-row pair-row"><button class="button" id="run-on" type="button" disabled>Run to round 5</button><button class="button" id="run-all" type="button" disabled>Run all 24 rounds</button></div>
+                <a class="text-link" id="back-to-experiments" href="#switches" hidden>Back to the experiments</a>
+              </div>
+            </li>
+            <li class="path-step" role="listitem" data-step="3" data-state="todo">
+              <h3 class="path-heading"><button id="path-3" type="button" aria-expanded="false" aria-controls="path-body-3"><span class="path-num" aria-hidden="true">3</span><span>Turn rho off and predict</span><span class="path-done" hidden>Done</span></button></h3>
+              <div class="path-body" id="path-body-3" hidden>
+                <div id="rho-setup">
+                  <p>Rho is the step that slides bits along the block. Switch it off in every round, then judge the result from the front.</p>
+                  <button class="button button-primary button-wide" id="try-rho" type="button">Turn rho off · run 5 rounds</button>
+                </div>
+                <div class="prediction-controls" id="prediction-controls" hidden>
+                  <p id="prediction-question" tabindex="-1">Is it mixed?</p>
+                  <div class="button-row pair-row prediction-buttons" role="group" aria-label="Does the front view look mixed?"><button class="button" id="mixed-yes" type="button" aria-pressed="false" disabled>Yes, it’s mixed</button><button class="button" id="mixed-no" type="button" aria-pressed="false" disabled>No, not convinced</button></div>
+                  <p id="mixed-record" role="status" aria-live="polite">No answer recorded.</p>
+                </div>
+              </div>
+            </li>
+            <li class="path-step" role="listitem" data-step="4" data-state="todo">
+              <h3 class="path-heading"><button id="path-4" type="button" aria-expanded="false" aria-controls="path-body-4"><span class="path-num" aria-hidden="true">4</span><span>Turn the block</span><span class="path-done" hidden>Done</span></button></h3>
+              <div class="path-body" id="path-body-4" hidden>
+                <p id="turn-note">Answer the question in step 3 first.</p>
+                <a class="text-link" id="path-end" href="#switches" hidden>Next: break the other steps</a>
+              </div>
+            </li>
+          </ol>
+
+          <p class="visually-hidden" id="state-status" role="status" aria-live="polite">Loaded 11 bytes.</p>
           <div id="digest-panel" class="digest-panel" hidden><h3 id="digest-label">SHA3-256 digests</h3><div class="digest-grid"><div><span>Original</span><code id="digest-a"></code></div><div><span>One bit flipped</span><code id="digest-b"></code></div></div><p id="digest-difference"></p><p class="verdict" id="digest-badge" role="status" aria-live="polite" hidden></p></div>
-          <details><summary>More detail: state layout, padding and formulas</summary><div class="details-body"><p>Lane (x,y) is number x + 5y. Message byte i contributes bit j to lane floor(i / 8), depth z = 8 × (i mod 8) + j, with j = 0 the lowest bit. SHA3-256 appends byte 0x06, fills to 136 bytes with zeros, then XORs 0x80 into byte 135. The rate is 1,088 bits; the capacity is 512 bits.</p><p>Theta: C[x] is the XOR of five lanes in column x, then A[x,y] ^= C[x−1] ^ rot(C[x+1],1). Pi sends (x,y) to (y,2x+3y mod 5). Chi computes A[x,y] = B[x,y] ^ (~B[x+1,y] &amp; B[x+2,y]). Iota XORs the round constant into lane (0,0). The exact rho offsets and all 24 constants are visible in <code>src/keccak.ts</code>.</p></div></details>
+
+          <button class="button" id="reset-lab" type="button" hidden>Start over</button>
+
+          <details id="explore"><summary>Explore more: other bits, switches and tools</summary><div class="details-body">
+            <div class="field explore-group"><label for="flip-bit">Message bit to flip</label><select id="flip-bit"></select><small>Choose a bit, then press Flip one bit in step 1.</small></div>
+            <div class="explore-group jump-controls"><button class="button" id="play" type="button" aria-pressed="false" disabled>Play</button><div class="field"><label for="jump-round">Jump to a completed round</label><select id="jump-round" disabled><option value="1">Round 1</option><option value="2">Round 2</option><option value="3">Round 3</option><option value="4">Round 4</option><option value="5">Round 5</option><option value="12">Round 12</option><option value="24">Round 24</option></select></div><button class="button" id="jump-button" type="button" disabled>Jump</button></div>
+            <fieldset class="switch-list explore-group"><legend>Turn steps on or off</legend><label><input id="switch-theta" type="checkbox" checked> Theta · parity</label><label><input id="switch-rho" type="checkbox" checked> Rho · rotations</label><label><input id="switch-pi" type="checkbox" checked> Pi · permutation</label><label><input id="switch-chi" type="checkbox" checked> Chi · nonlinear</label><label><input id="switch-iota" type="checkbox" checked> Iota · constants</label></fieldset>
+            <p class="form-message" id="switch-status" role="status" aria-live="polite">All five steps on: real SHA3-256.</p>
+            <div class="outline-tool explore-group"><div class="field"><label for="highlight-kind">Outline part of the state</label><select id="highlight-kind"><option value="none" selected>None · no outline</option><option value="row">Row · fixed y, z=0</option><option value="column">Column · fixed x</option><option value="lane">Lane · fixed x and y</option><option value="slice">Slice · fixed z</option></select></div><div class="field"><label for="highlight-index">Part number</label><input id="highlight-index" type="number" min="0" max="4" step="1" value="0" disabled></div><button class="button" id="clear-highlight" type="button">Clear outline</button><p id="outline-name">No outline selected.</p></div>
+            <div class="zoom-controls explore-group" role="group" aria-label="Zoom and reset"><button class="button" id="zoom-out" type="button">Zoom out</button><button class="button" id="zoom-in" type="button">Zoom in</button><button class="button" id="camera-reset" type="button">Reset view</button></div>
+            <p class="form-message">A front position counts as changed if any of its 64 cubes differs. Drawn with <span id="renderer-used">…</span>.</p>
+          </div></details>
+          <details id="formulas"><summary>More detail: state layout, padding and formulas</summary><div class="details-body"><p>Lane (x,y) is number x + 5y. Message byte i contributes bit j to lane floor(i / 8), depth z = 8 × (i mod 8) + j, with j = 0 the lowest bit. SHA3-256 appends byte 0x06, fills to 136 bytes with zeros, then XORs 0x80 into byte 135. The rate is 1,088 bits; the capacity is 512 bits.</p><p>Theta: C[x] is the XOR of five lanes in column x, then A[x,y] ^= C[x−1] ^ rot(C[x+1],1). Pi sends (x,y) to (y,2x+3y mod 5). Chi computes A[x,y] = B[x,y] ^ (~B[x+1,y] &amp; B[x+2,y]). Iota XORs the round constant into lane (0,0). The exact rho offsets and all 24 constants are visible in <code>src/keccak.ts</code>.</p></div></details>
         </div>
       </div>
-    </section>
-
-    <section class="exhibit" id="break" aria-labelledby="break-title">
-      <p class="section-kicker">PREDICT BEFORE YOU TURN</p><h2 id="break-title">A full Front can hide a thin depth.</h2>
-      <p>Rho moves bits along each lane’s depth. Without it, the front projection can still look full while the depth tells another story. Record your judgment in the workspace, then choose Side yourself. The camera never turns automatically, and the depth count stays hidden until you answer.</p>
-      <a class="text-link" href="#step">Return to the live block and rho experiment</a>
     </section>
 
     <section class="exhibit" id="switches" aria-labelledby="switches-title">
-      <p class="section-kicker">BREAK ONE MECHANISM AT A TIME</p><h2 id="switches-title">Spreading is necessary. It is not enough.</h2>
-      <p>“Off” skips that step in every round of both copies. Any switched-off result is a modified permutation, not SHA-3.</p>
+      <p class="section-kicker">BREAK ONE STEP AT A TIME</p><h2 id="switches-title">What does each step do?</h2>
+      <p>Guess first, then run it. Each button switches a step off in every round of both copies and takes you to the block. With any step off, the result is a modified permutation, not SHA-3.</p>
+      <div class="experiment-grid">
+        <article><h3>Turn theta off</h3><p>Theta mixes every bit with two neighboring columns. Without it, how fast does one changed bit spread?</p><div class="button-row"><button class="button button-primary" id="try-theta" type="button">Run with theta off</button></div><p class="experiment-result" id="theta-result">Not run yet.</p></article>
+        <article><h3>Flip two bits instead of one</h3><p>Theta reacts to whether a column holds an odd or even number of 1s. Flip two bits in the same column. What does theta do?</p><div class="button-row"><button class="button button-primary" id="try-parity" type="button">Flip bits 10 and 330</button></div><p class="experiment-result" id="parity-result">Not run yet.</p></article>
+        <article><h3>Turn rho off</h3><p>This is steps 3 and 4 of the guided path. Judge the block from the front before you turn it.</p><div class="button-row"><button class="button button-primary" id="rho-card-button" type="button">Go to step 3</button></div></article>
+        <article><h3>Turn pi off</h3><p>Pi moves whole lanes to new places. Will this picture show a problem without it?</p><div class="button-row"><button class="button button-primary" id="try-pi" type="button">Run with pi off</button></div><p class="experiment-result" id="pi-result">Not run yet.</p></article>
+        <article><h3>Turn chi off</h3><p>Chi is the only step that isn’t plain XOR. Flip the same bit in five different messages. Will the same cubes change every time?</p><div class="button-row"><button class="button button-primary" id="try-chi" type="button">Run with chi off</button><button class="button" id="chi-real-button" type="button">Same test on real SHA-3</button></div><p class="experiment-result" id="chi-result">Not run yet.</p><p class="experiment-result" id="chi-real-result" role="status" hidden></p></article>
+        <article><h3>Turn iota off</h3><p>Iota adds a different constant each round. Without it, does sliding the whole block before the rounds give the same result as sliding it after?</p><div class="button-row"><button class="button button-primary" id="try-iota" type="button">Run with iota off</button><button class="button" id="iota-real-button" type="button">Same test on real SHA-3</button></div><p class="experiment-result" id="iota-result">Not run yet.</p><p class="experiment-result" id="iota-real-result" role="status" hidden></p></article>
+      </div>
       <div class="round-chart-block">
         <h3>Changed bits by completed round</h3>
-        <p>The default one-bit flip is compared with theta off and with the documented two-bit parity pair. The table contains every value. These counts describe diffusion; they do not prove security.</p>
-        <div class="chart-legend" role="group" aria-label="Chart legend"><span class="legend-real">Real SHA-3</span><span class="legend-theta-off">Theta off</span><span class="legend-parity">Parity pair · bits 10 and 330</span></div>
+        <p>The default one-bit flip, the same flip with theta off, and the two-bit flip. These counts describe diffusion; they do not prove security.</p>
+        <div class="chart-legend" role="group" aria-label="Chart legend"><span class="legend-real">Real SHA-3</span><span class="legend-theta-off">Theta off</span><span class="legend-parity">Two bits · 10 and 330</span></div>
         <div id="round-chart" class="round-chart"></div>
-        <details><summary>Show the 24-round data table</summary><div class="details-body table-scroll" role="region" aria-label="24-round changed-bit data" tabindex="0"><table><caption>Changed bits after each completed round</caption><thead><tr><th scope="col">Round</th><th scope="col">Real SHA-3</th><th scope="col">Theta off</th><th scope="col">Parity pair</th></tr></thead><tbody id="round-chart-data"></tbody></table></div></details>
-      </div>
-      <div class="experiment-grid">
-        <article><h3>Theta off · the change crawls</h3><p>Column parity is a fast way to spread a local change. Remove it and watch the bit counts grow slowly.</p><p class="experiment-result" id="theta-result">Not run.</p></article>
-        <article><h3>Beat theta · cancel the parity</h3><p>Bits 10 and 330 share x=0 and depth 10 in different lanes. Their parity contributions cancel, so the first-round difference stays at two bits. This experiment flips two bits in the padded starting state, not two characters in the short message.</p><p class="experiment-result" id="parity-result">Not run.</p></article>
-        <article><h3>Rho off · depth stays thin</h3><p>The main experiment measures the same state from two directions. Use its dynamic counts rather than assuming every flip gives the same shape.</p><a class="text-link" href="#step">Go to the live rho experiment</a></article>
-        <article><h3>Chi off · diffusion without nonlinear mixing</h3><p>For a fixed flipped bit, the final difference pattern is independent of the message. Compare five messages rather than trusting the healthy-looking picture.</p><p class="experiment-result" id="chi-result">Not run.</p></article>
-        <article><h3>Iota off · a symmetry survives</h3><p>The counts can look normal while rotating the whole block before the rounds has the same effect as rotating it afterwards.</p><p class="experiment-result" id="iota-result">Not run.</p></article>
-        <article><h3>Pi off · this view still spreads</h3><p>This picture does <strong>not</strong> show a failure with pi off. It still spreads. This particular view cannot diagnose every missing step.</p><p class="experiment-result" id="pi-result">Not run.</p></article>
+        <details><summary>Show the 24-round data table</summary><div class="details-body table-scroll" role="region" aria-label="24-round changed-bit data" tabindex="0"><table><caption>Changed bits after each completed round</caption><thead><tr><th scope="col">Round</th><th scope="col">Real SHA-3</th><th scope="col">Theta off</th><th scope="col">Two bits</th></tr></thead><tbody id="round-chart-data"></tbody></table></div></details>
       </div>
     </section>
 
     <section class="exhibit" id="explain" aria-labelledby="explain-title">
-      <p class="section-kicker">THE TAKEAWAY</p><h2 id="explain-title">Why did the front view fool you?</h2>
-      <details><summary>Reveal a short model answer</summary><div class="details-body"><p>The front projection collapses all 64 depth slices onto 25 positions. If even one changed cube sits at a depth, its whole front position is lit. Many occupied positions therefore hide how few slices are occupied. The side view preserves depth, so the thin slab becomes visible.</p></div></details>
-      <p class="limit-note" id="negative-claim"><strong>Half the bits changing does not prove a hash is secure.</strong> Chi off shows why: a change can spread throughout the state while the construction retains simple XOR structure. Likewise, a full front view does not prove full-depth mixing.</p>
+      <p class="section-kicker">YOUR TURN</p><h2 id="explain-title">Explain it in your own words.</h2>
+      <p>Write a sentence or two, then compare it with a model answer. Nothing is graded, saved or sent.</p>
+      <div class="explain-grid">
+        <div class="explain-card" data-question="front">
+          <h3>The front view</h3>
+          <p id="front-locked">This question opens after you answer step 3 of the guided path.</p>
+          <div id="front-open" hidden>
+            <div class="field"><label for="front-answer">Why did the front view fool you?</label><textarea id="front-answer" rows="3"></textarea></div>
+            <button class="button button-primary" id="front-compare" type="button" disabled>Compare with a model answer</button>
+            <div class="model-answer" id="front-model" tabindex="-1" hidden><p><strong>Model answer.</strong> The front view squeezes all 64 depth slices onto 25 positions. One changed cube at any depth lights its whole position. So the front can look full while the change sits in only a few slices. The side view keeps the depth, so the thin slab shows.</p><p><strong>Check yours:</strong> does it say that depth is lost when you look from the front?</p></div>
+          </div>
+        </div>
+        <div class="explain-card" data-question="chi">
+          <h3>The healthy-looking picture</h3>
+          <div class="field"><label for="chi-answer">With chi off, about half the bits still change. Why isn’t that safe?</label><textarea id="chi-answer" rows="3"></textarea></div>
+          <button class="button button-primary" id="chi-compare" type="button" disabled>Compare with a model answer</button>
+          <div class="model-answer" id="chi-model" tabindex="-1" hidden><p><strong>Model answer.</strong> Counting changed bits measures spreading, not strength. Without chi, every step left is plain XOR and moving bits around. The same flip then changes the same cubes in every message, and an attacker can write the whole hash as simple linear equations and solve them. Chi breaks that.</p><p><strong>Check yours:</strong> does it say that the changes become predictable?</p></div>
+        </div>
+      </div>
+      <p class="limit-note" id="negative-claim"><strong>Half the bits changing does not prove a hash is secure.</strong> The picture shows how far a change spreads, and nothing else.</p>
       <p>This lab implements real SHA3-256 and Keccak-f[1600] for inspection. It does not establish collision resistance, preimage resistance, unpredictability of a particular implementation, or production readiness.</p>
       <div class="scope-note"><strong>Teaching model, not production crypto.</strong> The interface handles one-block messages; the engine is also tested on multiple blocks. SHAKE, cSHAKE, KMAC, multi-block editing, collision attacks, speed comparisons and a Python Challenge are deliberately outside this lab. For keyed and extendable-output sponge modes, visit <a href="https://systemslibrarian.github.io/crypto-lab-kmac-gate/">KMAC Gate</a>.<!-- [extension] point: mount a future shared Challenge here without changing the engine. --></div>
     </section>

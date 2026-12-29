@@ -43,7 +43,7 @@ export function renderRoundChart(container: HTMLElement, tableBody: HTMLElement,
   container.innerHTML = `
     <svg viewBox="0 0 ${width} ${height}" role="img" aria-labelledby="round-chart-title round-chart-desc">
       <title id="round-chart-title">Changed bits after each completed Keccak round</title>
-      <desc id="round-chart-desc">Real SHA-3 begins 23, 367, 811, 753, 781. Theta off begins 2, 4, 8, 16, 31. The documented parity pair begins 2, 42, 534, 822, 791. Diffusion counts do not prove security.</desc>
+      <desc id="round-chart-desc">Real SHA-3 begins 23, 367, 811, 753, 781. Theta off begins 2, 4, 8, 16, 31. The two-bit flip begins 2, 42, 534, 822, 791. Diffusion counts do not prove security.</desc>
       ${grid}${rounds}
       <text x="375" y="258" class="chart-label" text-anchor="middle">Completed round</text>
       <polyline class="chart-line chart-real" points="${points(series.real, width, height, maximum)}"/>

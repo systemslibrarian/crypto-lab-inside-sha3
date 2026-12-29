@@ -1,6 +1,6 @@
 # Accuracy findings
 
-Review date: 2026-12-29. Scope: the five exhibits, SHA3-256 engine, step traces, camera geometry, reading list, negative security claims and test oracles in `brief.md`.
+Review date: 2026-12-29. Scope: the three exhibits, SHA3-256 engine, step traces, camera geometry, reading list, negative security claims and test oracles in `brief.md`.
 
 ## Sources screened and dispositions
 
@@ -27,6 +27,9 @@ Review date: 2026-12-29. Scope: the five exhibits, SHA3-256 engine, step traces,
 - A later review found that stepping off round 5 before answering showed the rho-off depth count, that the block was not pinned in windows 701–1000 px wide, and that the No answer began below the fold on phones. The count now stays hidden on every rho-off step until an answer; the reveal compares both runs at the current step. Browser tests check that the block and both answers are visible together at seven tablet, narrow-window and phone sizes.
 - The outline tool starts at None with its index disabled and no scene highlight. Reset view restores turn 45° and elevation 28°, the opening angled camera, rather than duplicating Front.
 
+- A teaching review moved the block to the top of the page beside a four-step path, moved the experiments into cards with their own Run buttons, and replaced headings that gave away the rho answer. A browser test checks that no visible text reveals it before the student predicts.
+- The model answer on chi says that without chi the hash becomes simple linear equations. Theta, rho and pi are linear over XOR and iota adds constants, so every output bit is an XOR of input bits and a constant. The lab demonstrates the visible consequence: one difference pattern for five messages with chi off, and five patterns with chi on.
+
 ## Changes and blockers
 
 - No expected vector, mathematical identity, security claim or test expectation was weakened to obtain a passing result.
@@ -36,6 +39,7 @@ Review date: 2026-12-29. Scope: the five exhibits, SHA3-256 engine, step traces,
 - A new animation-geometry test caught an incorrect inverse pi mapping in the visual transition. The engine’s pi permutation was already correct; the animation now uses `sourceX = destinationX + 3·destinationY (mod 5)` and `sourceY = destinationX`, verified for every lane and depth. Rho’s inverse rotation is covered by the same test.
 - Final geometry review found incorrect row/column outline dimensions and no painted fallback outline. Both renderers now share a tested `highlightBox` definition: a row is five bits at fixed y and z=0, a column is five lanes at fixed x, a lane is 64 bits, and a slice is 25 bits.
 - The revision’s nested control-pane aside and unnamed chart-legend grouping caused accessibility findings; their semantics were corrected without suppressing any rule. The horizontal chart-table region is keyboard focusable. The accessibility driver now scans both the concealed and revealed rho states instead of expecting the answer before a prediction.
-- Vite reports the main JavaScript chunk at approximately 577.06 kB, over its 500 kB warning threshold. The build succeeds; this is a performance warning, not a correctness or test failure.
-- Final local verification: 27 unit tests, 18 claims tests, 12 desktop/mobile flows and 2 accessibility runs pass (59 total). All five source mutations are killed and restored green. The Canvas 2D path is tested separately; the primary claims run requires real WebGL.
+- Vite reports the main JavaScript chunk at approximately 581.51 kB, over its 500 kB warning threshold. The build succeeds; this is a performance warning, not a correctness or test failure.
+- Final local verification: 29 unit tests, 24 claims tests, 12 desktop/mobile flows and 2 accessibility runs pass (67 total). All five source mutations are killed and restored green. The Canvas 2D path is tested separately; the primary claims run requires real WebGL.
+- Slowing the steps to 1.1 seconds exposed a drawing error: cubes that wrapped during rho slid backward through the whole block. They now move forward and re-enter at z=0, as the rotation does; a test follows all 1,600 cubes. The Canvas 2D fallback, which previously jumped to the end of each step, draws the same movement.
 - No conflict between the brief and binding template required a teaching or mathematical compromise. Random Planes, KMAC Gate and the catalog repository were not edited.

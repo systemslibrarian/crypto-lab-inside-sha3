@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { RHO_OFFSETS } from './keccak';
-import { highlightBox, sourceForDestination, thetaGuideBoxes, thetaGuideForBit } from './scene';
+import { STEP_DURATION, highlightBox, movingPosition, sourceForDestination, thetaGuideBoxes, thetaGuideForBit } from './scene';
 
 describe('action animation geometry', () => {
   it('uses the exact inverse rho and pi mappings for every lane and depth', () => {
@@ -15,6 +15,35 @@ describe('action animation geometry', () => {
         expect(sourceForDestination(lane * 64 + z, 'theta')).toBe(lane * 64 + z);
       }
     }
+  });
+
+  it('slides every rho cube forward by its lane offset, wrapping from the last depth to the first', () => {
+    const depth = (index: number, amount: number) => movingPosition(index, 'rho', amount).z / 1.05 + 31.5;
+    for (let index = 0; index < 1600; index += 1) {
+      const offset = RHO_OFFSETS[Math.floor(index / 64)];
+      const source = sourceForDestination(index, 'rho') % 64;
+      expect(depth(index, 0)).toBeCloseTo(source, 6);
+      expect(depth(index, 1)).toBeCloseTo(index % 64, 6);
+      let travelled = 0;
+      for (let step = 1; step <= 100; step += 1) {
+        const moved = depth(index, step / 100) - depth(index, (step - 1) / 100);
+        const forward = moved < -32 ? moved + 64 : moved;
+        expect(forward).toBeGreaterThanOrEqual(-1e-6);
+        travelled += forward;
+      }
+      expect(travelled).toBeCloseTo(offset, 5);
+    }
+  });
+
+  it('carries each pi cube straight from its old lane to its new one, at a pace a person can follow', () => {
+    for (const index of [0, 64, 700, 1599]) {
+      const from = movingPosition(sourceForDestination(index, 'pi'), undefined, 1);
+      const to = movingPosition(index, undefined, 1);
+      expect(movingPosition(index, 'pi', 0).distanceTo(from)).toBeCloseTo(0, 6);
+      expect(movingPosition(index, 'pi', 0.5).distanceTo(from.clone().lerp(to, 0.5))).toBeCloseTo(0, 6);
+      expect(movingPosition(index, 'pi', 1).distanceTo(to)).toBeCloseTo(0, 6);
+    }
+    expect(STEP_DURATION).toBeGreaterThanOrEqual(900);
   });
 
   it('gives row, column, lane and slice outlines their actual Keccak dimensions', () => {

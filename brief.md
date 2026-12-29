@@ -184,3 +184,14 @@ Additional expected values for the revision tests:
 - The outline selector starts at None with no highlighted geometry. Clear outline returns to that state.
 - After an answer, replace the pre-answer judging instruction. Other experiments must not retain the rho setup instruction.
 - Reset view restores the opening angled camera (45° turn, 28° elevation), not Front.
+
+## Guided-path revision addendum
+
+This replaces the page layout described above; the mathematics and required tests are unchanged.
+
+- Three exhibits: Follow one bit, Break a step, Explain it. The block is at the top with a four-step path beside it: flip one bit, step through a round, turn rho off and predict, turn the block. At most 12 workspace controls show on arrival; everything else is under Explore more.
+- No text visible before the prediction may reveal the rho answer. The question “Why did the front view fool you?” opens only after the student predicts.
+- Each experiment runs from its own card and brings the block and its result into view.
+- A step moves for about one second and can be replayed. Rho cubes always slide forward and wrap. Reduced motion shows a still before and after.
+- A color key names every color in the current view.
+- Model answers open only after the student writes one.

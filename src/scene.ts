@@ -69,6 +69,30 @@ export function sourceForDestination(index: number, step?: StepName): number {
   return index;
 }
 
+/** One mixing step takes about a second, so each kind of movement can be followed. */
+export const STEP_DURATION = 1100;
+
+const ease = (value: number): number => (value < 0.5 ? 4 * value ** 3 : 1 - (-2 * value + 2) ** 3 / 2);
+const clamp01 = (value: number): number => Math.min(1, Math.max(0, value));
+
+/**
+ * Where the cube that ends at `index` is drawn part-way through a step.
+ * Rho is a rotation: a cube slides forward by its lane's offset and, on passing
+ * z=63, comes back in at z=0. It never travels backward through the block.
+ * Pi carries each cube straight to its lane's new place.
+ */
+export function movingPosition(index: number, step: StepName | undefined, amount: number): THREE.Vector3 {
+  const target = positionForIndex(index);
+  if (step === 'rho') {
+    const source = sourceForDestination(index, 'rho') % 64;
+    let z = source + RHO_OFFSETS[Math.floor(index / 64)] * amount;
+    if (z >= 63.5) z -= 64;
+    return target.setZ((z - 31.5) * SPACING);
+  }
+  if (step === 'pi') return positionForIndex(sourceForDestination(index, 'pi')).lerp(target, amount);
+  return target;
+}
+
 /** Shared geometry for the named Keccak row, column, lane and slice outlines. */
 export function highlightBox(highlight: NonNullable<Highlight>): { center: THREE.Vector3; dimensions: THREE.Vector3 } {
   const center = new THREE.Vector3();
@@ -129,6 +153,11 @@ export class Sha3Scene {
   private mode: ViewMode = 'bits';
   private bits = new Uint8Array(BIT_COUNT);
   private animationFrame = 0;
+  private animating = false;
+  private lastDuration = 0;
+  /** x, y, z and scale for each cube as drawn now; both renderers read it. */
+  private readonly placed = new Float32Array(BIT_COUNT * 4);
+  private guide: ThetaGuide | null = null;
   private dragging: { x: number; y: number } | null = null;
   private readonly reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   private readonly onViewChange: (turn: number, elevation: number) => void;
@@ -297,9 +326,14 @@ export class Sha3Scene {
     this.render();
   }
 
-  setData(bits: Uint8Array, mode: ViewMode, previous?: Uint8Array, step?: StepName, thetaGuide: ThetaGuide | null = null): void {
+  setData(
+    bits: Uint8Array, mode: ViewMode, previous?: Uint8Array, step?: StepName,
+    thetaGuide: ThetaGuide | null = null, duration = STEP_DURATION,
+  ): void {
     if (bits.length !== BIT_COUNT) throw new Error('The SHA-3 view needs exactly 1,600 bits.');
     cancelAnimationFrame(this.animationFrame);
+    this.animating = false;
+    this.guide = thetaGuide;
     this.setThetaGuide(thetaGuide);
     this.guideProgress = previous && thetaGuide && !this.reducedMotion.matches ? 0 : 1;
     this.bits = bits.slice();
@@ -323,29 +357,34 @@ export class Sha3Scene {
       return;
     }
     const started = performance.now();
+    this.animating = true;
+    this.lastDuration = duration;
     const animate = (now: number) => {
-      const progress = Math.min(1, (now - started) / 260);
+      const progress = clamp01((now - started) / duration);
       this.guideProgress = progress;
       this.updateGuideVisibility();
       this.updateMatrices(progress, step, previous);
       this.render();
       if (progress < 1) this.animationFrame = requestAnimationFrame(animate);
+      else this.animating = false;
     };
     this.animationFrame = requestAnimationFrame(animate);
   }
 
   private updateMatrices(progress: number, step?: StepName, previous?: Uint8Array): void {
     const matrix = new THREE.Matrix4();
-    const position = new THREE.Vector3();
-    const target = new THREE.Vector3();
     const scale = new THREE.Vector3(1, 1, 1);
     const quaternion = new THREE.Quaternion();
-    const eased = 1 - (1 - progress) ** 3;
+    const moves = step === 'rho' || step === 'pi';
     for (let index = 0; index < BIT_COUNT; index += 1) {
-      target.copy(positionForIndex(index));
-      position.copy(positionForIndex(sourceForDestination(index, step))).lerp(target, eased);
+      const position = movingPosition(index, step, ease(progress));
       let size = 1;
-      if (previous && step !== 'rho' && step !== 'pi' && previous[index] !== this.bits[index]) size = 0.45 + 0.55 * eased;
+      if (previous && !moves && previous[index] !== this.bits[index]) {
+        // With theta's guide on, each destination column fills as its outline appears.
+        const start = !this.guide ? 0 : Math.floor(index / 64) % 5 === this.guide.directX ? 0.3 : 0.62;
+        size = 0.12 + 0.88 * ease(clamp01((progress - start) / (1 - start)));
+      }
+      this.placed.set([position.x, position.y, position.z, size], index * 4);
       scale.setScalar(size);
       matrix.compose(position, quaternion, scale);
       this.mesh.setMatrixAt(index, matrix);
@@ -435,10 +474,10 @@ export class Sha3Scene {
     this.camera.updateMatrixWorld();
     const right = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 0).multiplyScalar(CUBE_SIZE / 2);
     for (let index = 0; index < BIT_COUNT; index += 1) {
-      const center = positionForIndex(index);
+      const center = new THREE.Vector3().fromArray(this.placed, index * 4);
       const [x, y] = this.project(center);
       const [edgeX] = this.project(center.clone().add(right));
-      const size = Math.max(1.2, Math.abs(edgeX - x) * 2);
+      const size = Math.max(1.2, Math.abs(edgeX - x) * 2 * this.placed[index * 4 + 3]);
       const filled = this.bits[index] === 1;
       context.globalAlpha = filled ? 1 : 0.55;
       const rateLane = Math.floor(index / 64) < 17;
@@ -474,6 +513,8 @@ export class Sha3Scene {
       elevation: this.elevation,
       mode: this.mode,
       zoom: this.camera.zoom,
+      animating: this.animating,
+      lastDuration: this.lastDuration,
       thetaGuides: this.guideOutlines.length,
       highlight: this.highlight ? { ...this.highlight } : null,
     };

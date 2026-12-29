@@ -272,6 +272,24 @@ export async function assertListSemantics(page: Page): Promise<void> {
  * SHAPE (/^[0-9a-f]{64}$/). Copy: what a string SAYS — that belongs in
  * e2e/claims.spec.ts, where a failure names copy as the subject.
  */
+/** Open one step of the guided path; opening an open step changes nothing. */
+export async function openStep(page: Page, step: 1 | 2 | 3 | 4): Promise<void> {
+  await page.locator(`#path-${step}`).click();
+  await expect(page.locator(`#path-body-${step}`)).toBeVisible();
+}
+
+/** Turn rho off through step 3, as a student does. */
+export async function startRho(page: Page): Promise<void> {
+  await openStep(page, 3);
+  await page.locator('#try-rho').click();
+}
+
+export async function openExplore(page: Page): Promise<void> {
+  if (!(await page.locator('#explore').evaluate((element) => (element as HTMLDetailsElement).open))) {
+    await page.locator('#explore > summary').click();
+  }
+}
+
 export async function boot(page: Page, _theme: 'dark' | 'light'): Promise<void> {
   page.setDefaultTimeout(20_000);
   await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -281,8 +299,8 @@ export async function boot(page: Page, _theme: 'dark' | 'light'): Promise<void> 
   await assertSingleBanner(page);
   await assertListSemantics(page);
   await expect(page.locator('main#app')).toHaveCount(1);
-  await expect(page.locator('main#app > section.exhibit')).toHaveCount(5);
-  await expect(page.locator('.exhibit-strip-item')).toHaveCount(5);
+  await expect(page.locator('main#app > section.exhibit')).toHaveCount(3);
+  await expect(page.locator('.exhibit-strip-item')).toHaveCount(3);
   await expect(page.locator('a.cl-skip-link')).toHaveAttribute('href', '#app');
   await expect(page.locator('#message')).toHaveValue('GOD IS LOVE');
   await expect(page.locator('#flip-bit option')).toHaveCount(88);
@@ -292,6 +310,8 @@ export async function boot(page: Page, _theme: 'dark' | 'light'): Promise<void> 
   await expect(page.locator('#mode-bits')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('#mode-changes')).toBeDisabled();
   await expect(page.locator('#step-forward')).toBeDisabled();
+  await expect(page.locator('.path-step')).toHaveCount(4);
+  await expect(page.locator('.path-heading button[aria-expanded="true"]')).toHaveCount(1);
   await expect(page.locator('#digest-panel')).toBeHidden();
   await expect(page.locator('.switch-list input:checked')).toHaveCount(5);
   await expect(page.locator('details[open]')).toHaveCount(0);
@@ -694,7 +714,7 @@ export async function driveAllStates(page: Page, theme: string): Promise<void> {
   await expect(page.locator('#round-label')).toContainText('Theta');
   await scan(page, `${theme} first theta`);
 
-  await page.locator('#try-rho').click();
+  await startRho(page);
   await expect(page.locator('#changed-positions')).toHaveText('25 / 25');
   await expect(page.locator('#changed-slices')).toHaveText('? / 64');
   await expect(page.locator('#turn')).toHaveValue('0');
@@ -708,16 +728,32 @@ export async function driveAllStates(page: Page, theme: string): Promise<void> {
   await expect(page.locator('#turn')).toHaveValue('90');
   await scan(page, `${theme} rho-off side`);
 
+  await openStep(page, 2);
   await page.locator('#run-all').click();
   await expect(page.locator('#digest-label')).toHaveText('Not SHA-3: a step is switched off');
   await expect(page.locator('#digest-badge')).toBeHidden();
   await scan(page, `${theme} modified-permutation digests`);
 
+  await openExplore(page);
   await page.locator('#switch-rho').check();
   await page.locator('#run-all').click();
   await expect(page.locator('#digest-badge')).toHaveAttribute('data-state', 'success');
   await scan(page, `${theme} known-answer digests`);
 
+  await page.locator('#try-chi').click();
+  await expect(page.locator('#workspace-result')).toContainText('all five identical');
+  await page.locator('#chi-real-button').click();
+  await page.locator('#iota-real-button').click();
+  await scan(page, `${theme} chi-off result with both real SHA-3 comparisons`);
+
+  await page.locator('#chi-answer').fill('The same cubes change every time.');
+  await page.locator('#chi-compare').click();
+  await page.locator('#front-answer').fill('Depth is hidden.');
+  await page.locator('#front-compare').click();
+  await expect(page.locator('#front-model')).toBeVisible();
+  await scan(page, `${theme} both model answers`);
+
+  await openStep(page, 1);
   await page.locator('#message').fill('a'.repeat(136));
   await page.locator('#message-form button[type=submit]').click();
   await expect(page.locator('#message')).toHaveAttribute('aria-invalid', 'true');

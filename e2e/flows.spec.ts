@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { boot } from './gate';
+import { boot, openExplore, openStep } from './gate';
 
 type FlowStats = {
   renderer: string;
@@ -30,12 +30,13 @@ test('step back, step forward, play/pause, completed-round jumps and run-all dri
   await activate(page, '#step-forward');
   await expect(page.locator('#changed-bits')).toHaveText('11');
 
+  await openExplore(page);
   await activate(page, '#play');
   await expect(page.locator('#play')).toHaveText('Pause');
-  await expect.poll(async () => (await stats(page)).frameIndex).toBeGreaterThan(3);
+  await expect.poll(async () => (await stats(page)).frameIndex, { timeout: 10_000 }).toBeGreaterThan(3);
   await activate(page, '#play');
   const paused = (await stats(page)).frameIndex;
-  await page.waitForTimeout(650);
+  await page.waitForTimeout(1600);
   expect((await stats(page)).frameIndex).toBe(paused);
 
   await page.locator('#jump-round').selectOption('2');
@@ -66,6 +67,7 @@ test('canvas keyboard rotation, zoom, slider, Front, Side, Overview and Reset ha
   expect((await stats(page)).elevation).toBe(33);
 
   const zoom = (await stats(page)).zoom;
+  await openExplore(page);
   await activate(page, '#zoom-in');
   expect((await stats(page)).zoom).toBeGreaterThan(zoom);
   await activate(page, '#zoom-out');
@@ -94,6 +96,7 @@ test('outlines start empty, then row, column, lane and slice expose their names 
   await expect(page.locator('#highlight-index')).toBeDisabled();
   await expect(page.locator('#outline-name')).toHaveText('No outline selected.');
   expect((await stats(page)).highlight).toBeNull();
+  await openExplore(page);
   await page.locator('#highlight-kind').selectOption('row');
   await expect(page.locator('#highlight-index')).toBeEnabled();
   await expect(page.locator('#outline-name')).toHaveText('Row y=0, z=0 · 5 bits');
@@ -128,6 +131,7 @@ test('the Canvas 2D fallback preserves every switch, all 24 rounds and the front
   await expect(page.locator('#sha3-canvas')).toHaveAttribute('data-renderer', 'canvas-2d');
   await expect(page.locator('#renderer-used')).toContainText('same 1,600-bit model');
   await activate(page, '#flip-button');
+  await openExplore(page);
   const expected = { theta: 787, rho: 267, pi: 793, chi: 817, iota: 832 };
   for (const [step, count] of Object.entries(expected)) {
     await page.locator(`#switch-${step}`).uncheck();
@@ -136,6 +140,7 @@ test('the Canvas 2D fallback preserves every switch, all 24 rounds and the front
     await expect(page.locator('#digest-label')).toHaveText('Not SHA-3: a step is switched off');
     await page.locator(`#switch-${step}`).check();
   }
+  await openStep(page, 3);
   await activate(page, '#try-rho');
   await expect(page.locator('#changed-positions')).toHaveText('25 / 25');
   await expect(page.locator('#changed-slices')).toHaveText('? / 64');
@@ -171,10 +176,12 @@ test('a 360px viewport has no page overflow and keeps the complete lesson touch-
   await activate(page, '#flip-button');
   await activate(page, '#step-forward');
   await expect(page.locator('#changed-bits')).toHaveText('11');
+  await openStep(page, 3);
   await activate(page, '#try-rho');
   await activate(page, '#mixed-yes');
   await activate(page, '#side');
   expect((await stats(page)).turn).toBe(90);
+  await openStep(page, 2);
   await activate(page, '#run-all');
   await expect(page.locator('#digest-label')).toHaveText('Not SHA-3: a step is switched off');
   const finalSizes = await page.evaluate(() => ({ width: document.documentElement.clientWidth, scroll: document.documentElement.scrollWidth }));

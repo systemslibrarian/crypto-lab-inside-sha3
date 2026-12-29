@@ -4,7 +4,7 @@ import {
   digestFromState, flipMessageBit, iotaOffRotationCommutes, oneBlockState, sha3_256,
   type KeccakState, type StepName, type StepSwitches, type TraceFrame,
 } from './keccak';
-import { Sha3Scene, thetaGuideForBit } from './scene';
+import { STEP_DURATION, Sha3Scene, thetaGuideForBit } from './scene';
 import { PARITY_PAIR, PARITY_ROUNDS, buildStateDifferenceTrace } from './experiments';
 import { renderRoundChart } from './round-chart';
 import { watchExhibitStrip } from './exhibit-strip';
@@ -18,7 +18,7 @@ const EXPECTED_DEFAULT = [
   'c5bf7c0afd1b6b7da3cc63d2ae5744cb475abf1d5a497e1033e11168b71c0972',
 ];
 const STEP_COPY: Record<StepName, { title: string; plain: string; detail: string }> = {
-  theta: { title: 'Theta · column parity', plain: 'Each bit is mixed with two neighbouring columns.', detail: 'A column is five lanes with the same x. Parity means XOR of all five.' },
+  theta: { title: 'Theta · column parity', plain: 'Each bit is mixed with two neighboring columns.', detail: 'Parity asks one question about a column: does it hold an odd or even number of 1s?' },
   rho: { title: 'Rho · lane rotations', plain: 'Each lane slides along the depth by its own amount.', detail: 'The bit count does not change; the bits move along z.' },
   pi: { title: 'Pi · lane permutation', plain: 'Lanes trade places.', detail: 'Source (x,y) moves to (y, 2x + 3y mod 5).' },
   chi: { title: 'Chi · nonlinear rows', plain: 'Each row of five is combined with AND and NOT.', detail: 'This is the only nonlinear step. It breaks plain-XOR structure.' },
@@ -38,7 +38,16 @@ let currentTurn = 45;
 let mixedAnswer: 'yes' | 'no' | null = null;
 let activeExperiment: 'single' | 'parity' = 'single';
 let realTrace: TraceFrame[] | null = null;
-let rhoOwnsResult = true;
+let pathStep = 1;
+/** Guided-path steps the student has finished since the message or bit last changed. */
+const finished = new Set<number>();
+let replayTimer: number | null = null;
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+const KEY = {
+  bits: [['reach', 'the message can reach these'], ['capacity', 'it never touches these directly'], ['zero', 'solid = 1, outline = 0']],
+  changes: [['changed', 'differs between the two runs'], ['zero', 'same in both']],
+  theta: [['changed', 'differs'], ['reads', 'column theta reads'], ['writes', 'columns it changes']],
+} as const;
 
 function bitsFromState(state: KeccakState): Uint8Array {
   const bits = new Uint8Array(1600);
@@ -63,16 +72,38 @@ function formatByte(byte: number): string {
 }
 
 function stopPlaying(): void {
-  if (playTimer !== null) window.clearInterval(playTimer);
+  if (playTimer !== null) window.clearTimeout(playTimer);
   playTimer = null;
   $('#play').textContent = 'Play';
   $('#play').setAttribute('aria-pressed', 'false');
 }
 
+/** The first round plays slowly enough to follow; later rounds speed up. */
+function playNext(): void {
+  const slow = frameIndex < 5;
+  playTimer = window.setTimeout(() => {
+    if (frameIndex >= 120) { stopPlaying(); return; }
+    frameIndex += 1;
+    renderFrame(true, slow ? STEP_DURATION : 340);
+    if (frameIndex >= 120) stopPlaying();
+    else playNext();
+  }, slow ? STEP_DURATION + 250 : 420);
+}
+
+const EXPERIMENT_BUTTONS = ['#try-theta', '#try-parity', '#try-rho', '#try-pi', '#try-chi', '#try-iota', '#rho-card-button'];
 function setExperimentControlsDisabled(disabled: boolean): void {
-  for (const id of ['#try-theta', '#try-parity', '#try-rho', '#try-pi', '#try-chi', '#try-iota', '#chi-result-button', '#iota-result-button']) {
-    $<HTMLButtonElement>(id).disabled = disabled;
-  }
+  for (const id of EXPERIMENT_BUTTONS) $<HTMLButtonElement>(id).disabled = disabled;
+}
+
+/** Card results name their own settings, so another experiment does not retire them. */
+function clearCards(): void {
+  for (const id of ['#chi-result', '#iota-result', '#theta-result', '#parity-result', '#pi-result']) $(id).textContent = 'Not run yet.';
+}
+
+function setResult(text: string | null): void {
+  $('#workspace-result').textContent = text ?? '';
+  $('#workspace-result').hidden = !text;
+  $('#back-to-experiments').hidden = !text;
 }
 
 function clearResults(): void {
@@ -80,12 +111,7 @@ function clearResults(): void {
   mixedAnswer = null;
   for (const id of ['#mixed-yes', '#mixed-no']) $(id).setAttribute('aria-pressed', 'false');
   $('#mixed-record').textContent = 'No answer recorded.';
-  $('#workspace-result').textContent = 'Choose an experiment.';
-  $('#chi-result').textContent = 'Not run.';
-  $('#iota-result').textContent = 'Not run.';
-  $('#theta-result').textContent = 'Not run.';
-  $('#parity-result').textContent = 'Not run.';
-  $('#pi-result').textContent = 'Not run.';
+  setResult(null);
   $('#digest-panel').hidden = true;
   $('#digest-badge').hidden = true;
   $('#digest-badge').removeAttribute('data-state');
@@ -121,51 +147,145 @@ function updateViewText(): void {
   const predictingRho = rhoPredictionActive();
   const questionReady = rhoQuestionReady();
   $('#prediction-controls').hidden = !questionReady && !(predictingRho && mixedAnswer);
+  $('#rho-setup').hidden = questionReady;
   $('#view-announcement').textContent = difference
     ? `${view} view · ${difference.positions} of 25 positions changed · ${depthConcealed() ? 'depth count hidden until you answer' : `${difference.slices} of 64 slices changed`}.`
     : `${view} view · load a message, then flip one bit to compare two runs.`;
   const ready = questionReady && currentTurn === 0;
   for (const id of ['#mixed-yes', '#mixed-no']) $<HTMLButtonElement>(id).disabled = !ready;
-  let rhoResult: string | null = null;
+  $('#prediction-question').textContent = currentTurn === 0
+    ? `From the front, ${difference?.positions ?? 0} of 25 positions show a change. Is it mixed?`
+    : 'Is it mixed? Go back to Front to answer.';
+
+  const off = STEP_NAMES.filter((step) => !switches[step]);
+  let note = '';
+  let turnNote = 'Answer the question in step 3 first.';
   if (predictingRho && mixedAnswer) {
     realTrace ??= buildTrace(message, flippedBit, ALL_STEPS_ON);
     const realSlices = realTrace[frameIndex].difference.slices;
     const rhoOffSlices = trace[frameIndex].difference.slices;
-    $('#front-finding').textContent = `Answer recorded. Real SHA-3: ${realSlices} of 64 slices. Rho off: ${rhoOffSlices} of 64. Choose Side or move the slider yourself.`;
-    rhoResult = `Answer recorded: ${mixedAnswer}. Real SHA-3: ${realSlices} of 64 slices; rho off: ${rhoOffSlices}. Choose Side yourself.`;
+    note = `Answer recorded. Real SHA-3: ${realSlices} of 64 slices. Rho off: ${rhoOffSlices} of 64.`;
+    if (currentTurn === 90) finished.add(4);
+    turnNote = currentTurn >= 45
+      ? `With rho off, the change is stuck in ${rhoOffSlices} of 64 slices. After the same ${trace[frameIndex].round} rounds of real SHA-3 it reaches ${realSlices}. A front position lights up if any of its 64 cubes changed, so the front could not show you this.`
+      : `You said ${mixedAnswer === 'yes' ? 'it looks mixed' : 'you weren’t convinced'}. Now press Side, or drag the slider to Side. Nothing turns by itself.`;
   } else if (questionReady) {
-    $('#front-finding').textContent = currentTurn === 0
-      ? `From the FRONT: ${difference?.positions ?? 0} of 25 positions show a change. The depth count is hidden until you answer.`
+    note = currentTurn === 0
+      ? 'Rho is off. The depth count is hidden until you answer in step 3.'
       : 'The depth count is still hidden until you record an answer from the Front. Nothing rotates automatically.';
-    const place = frameIndex === 25 ? 'Rho off is ready at round 5.' : `Rho off is at round ${trace[frameIndex].round}.`;
-    rhoResult = currentTurn === 0
-      ? `${place} Judge the Front before the depth count is revealed.`
-      : `${place} Return to Front to record your judgment; nothing rotates automatically.`;
   } else if (predictingRho) {
-    $('#front-finding').textContent = 'Rho is off, so the depth count is hidden until you answer. Jump to round 5, then judge the block from the Front.';
-    rhoResult = 'Rho off: the question opens once round 5 is complete.';
+    note = 'Rho is off, so the depth count is hidden until you answer. Run to round 5, then answer in step 3.';
   } else if (staleInput) {
-    $('#front-finding').textContent = 'The message has unapplied changes. Load it before starting another comparison.';
-  } else if (!flipped) {
-    $('#front-finding').textContent = 'Flip a message bit, or choose an experiment to compare two runs.';
-  } else if (activeExperiment === 'parity') {
-    $('#front-finding').textContent = 'Parity pair running: the two theta contributions cancel. Step through the rounds or jump ahead.';
-  } else {
-    const off = STEP_NAMES.filter((step) => !switches[step]);
-    $('#front-finding').textContent = off.length
-      ? `Modified run: ${off.join(', ')} off. Step through the trace or run all 24 rounds. The result is not SHA-3.`
-      : 'One message bit flipped. Step through the five Keccak moves or run all 24 rounds.';
+    note = 'The message has unapplied changes. Load it before starting another comparison.';
+  } else if (flipped && activeExperiment === 'parity') {
+    note = 'Two bits flipped in one column of the padded starting block, not two letters of the message.';
+  } else if (flipped && off.length) {
+    note = `Modified run: ${off.join(', ')} off. The result is not SHA-3.`;
   }
-  if (rhoResult && rhoOwnsResult) $('#workspace-result').textContent = rhoResult;
+  $('#turn-note').textContent = turnNote;
+  $('#front-finding').textContent = note;
+  $('#front-finding').hidden = !note;
+  renderPath();
 }
 
-function renderFrame(animate = true): void {
+/** Show the current guided step, mark finished ones, and point at the next control. */
+function renderPath(): void {
+  for (const step of [1, 2, 3, 4]) {
+    const open = step === pathStep;
+    $(`#path-${step}`).setAttribute('aria-expanded', String(open));
+    $(`#path-body-${step}`).hidden = !open;
+    const item = $(`.path-step[data-step="${step}"]`);
+    item.dataset.state = open ? 'current' : finished.has(step) ? 'done' : 'todo';
+    item.querySelector<HTMLElement>('.path-done')!.hidden = !finished.has(step);
+  }
+  const running = flipped && !staleInput;
+  $('#path-next').hidden = !(running && frameIndex >= 5 && STEP_NAMES.every((step) => switches[step]) && activeExperiment === 'single');
+  $('#path-end').hidden = !finished.has(4);
+  $('#side').classList.toggle('button-primary', pathStep === 4 && rhoPredictionActive() && mixedAnswer !== null && currentTurn !== 90);
+  $('#front').classList.toggle('button-primary', pathStep === 3 && rhoQuestionReady() && mixedAnswer === null && currentTurn !== 0);
+  $('#front-locked').hidden = finished.has(3);
+  $('#front-open').hidden = !finished.has(3);
+  $('#reset-lab').hidden = !(flipped || staleInput || finished.size || decoder.decode(message) !== DEFAULT_TEXT || flippedBit !== 0);
+}
+
+/** Scroll only as far as needed to show the open step under the header or pinned block. */
+function revealStep(): void {
+  const visual = $('.scene-visual');
+  const stacked = getComputedStyle($('#workspace')).display === 'block';
+  const pinned = stacked && getComputedStyle(visual).position === 'sticky';
+  const header = $('.cl-topbar').getBoundingClientRect().bottom;
+  const step = $(`.path-step[data-step="${pathStep}"]`).getBoundingClientRect();
+  const topLimit = header + (pinned ? visual.offsetHeight : 0) + 6;
+  // Beside the block, the step buttons under the block should be in view too.
+  const bottom = stacked ? step.bottom : Math.max(step.bottom, visual.getBoundingClientRect().bottom);
+  const bottomLimit = window.innerHeight - 10;
+  let distance = 0;
+  if (bottom > bottomLimit) distance = Math.min(bottom - bottomLimit, step.top - topLimit);
+  else if (step.top < topLimit) distance = step.top - topLimit;
+  if (!stacked) {
+    // The pinned block is pushed up once the workspace runs out below it; stop before that.
+    const pane = $('.scene-pane');
+    const room = $('#workspace').getBoundingClientRect().bottom - pane.offsetHeight - parseFloat(getComputedStyle(pane).top);
+    distance = Math.min(distance, room);
+  }
+  if (Math.abs(distance) > 1) window.scrollBy({ top: distance, behavior: reducedMotion.matches ? 'instant' : 'smooth' });
+}
+
+/** Open a step. `focus` names the next control, because the old one may now be hidden. */
+function openStep(step: number, focus?: string): void {
+  pathStep = step;
+  renderPath();
+  if (focus) $(focus).focus({ preventScroll: true });
+  revealStep();
+}
+
+/** An experiment starts lower on the page; bring the student to the block. */
+function showWorkspace(): void {
+  $('#round-label').focus({ preventScroll: true });
+  if (getComputedStyle($('#workspace')).display === 'block') revealStep();
+  else $('#workspace').scrollIntoView({ block: 'start' });
+}
+
+function renderKey(theta: boolean): void {
+  const entries = mode === 'bits' ? KEY.bits : theta ? KEY.theta : KEY.changes;
+  $('#color-key').replaceChildren(...entries.map(([swatch, text]) => {
+    const item = document.createElement('li');
+    item.setAttribute('role', 'listitem');
+    const mark = document.createElement('span');
+    mark.className = 'key-swatch';
+    mark.dataset.swatch = swatch;
+    mark.setAttribute('aria-hidden', 'true');
+    item.append(mark, text);
+    return item;
+  }));
+}
+
+function endReplay(): void {
+  if (replayTimer !== null) window.clearTimeout(replayTimer);
+  replayTimer = null;
+  $('#replay-note').hidden = true;
+}
+
+/** Run the current step's movement again. Reduced motion gets a still before and after. */
+function replayStep(): void {
+  stopPlaying();
+  if (!reducedMotion.matches) { renderFrame(); return; }
+  endReplay();
+  scene.setData(displayBits(trace[frameIndex - 1]), mode);
+  $('#replay-note').hidden = false;
+  replayTimer = window.setTimeout(() => renderFrame(false), 1200);
+}
+
+function renderFrame(animate = true, duration = STEP_DURATION): void {
+  endReplay();
+  if (flipped && frameIndex >= 5 && activeExperiment === 'single') finished.add(2);
   const frame = trace[frameIndex];
   const previous = animate && frameIndex > 0 ? displayBits(trace[frameIndex - 1]) : undefined;
   const thetaGuide = activeExperiment === 'single' && flipped && mode === 'changes' && frame.step === 'theta' && frame.enabled
     ? thetaGuideForBit(flippedBit)
     : null;
-  scene.setData(displayBits(frame), mode, previous, frame.step === 'load' ? undefined : frame.step, thetaGuide);
+  scene.setData(displayBits(frame), mode, previous, frame.step === 'load' || !frame.enabled ? undefined : frame.step, thetaGuide, duration);
+  renderKey(Boolean(thetaGuide));
   $('#mode-bits').setAttribute('aria-pressed', String(mode === 'bits'));
   $('#mode-changes').setAttribute('aria-pressed', String(mode === 'changes'));
   $('#mode-changes').toggleAttribute('disabled', !flipped || staleInput);
@@ -175,8 +295,13 @@ function renderFrame(animate = true): void {
   $('#changed-slices').textContent = depthConcealed() ? '? / 64' : difference ? `${difference.slices} / 64` : '— / 64';
   const step = frame.step === 'load' ? null : STEP_COPY[frame.step];
   $('#round-label').textContent = frame.round === 0 ? 'Loaded state · before round 1' : `Round ${frame.round} of 24 · ${step?.title ?? ''}${frame.enabled ? '' : ' · switched off'}`;
-  $('#step-explanation').textContent = frame.step === 'load'
-    ? 'The message and SHA-3 padding occupy the rate. The capacity is not secret; the message simply never touches it directly.'
+  $('#step-prompt').hidden = frame.step !== 'load' || !flipped;
+  const loaded = !flipped
+    ? 'Flip one bit in step 1 first.'
+    : activeExperiment === 'parity'
+      ? 'Two copies now run side by side. Two bits differ: 10 and 330, in the same column.'
+      : `Two copies now run side by side. One bit turns ${flipDescription()}`;
+  $('#step-explanation').textContent = frame.step === 'load' ? loaded
     : `${step?.plain ?? ''}${frame.enabled ? '' : ' This step is switched off, so the state is unchanged.'} ${step?.detail ?? ''}`;
   const guideCopy = $('#theta-guide');
   guideCopy.hidden = !thetaGuide;
@@ -202,6 +327,9 @@ function renderFrame(animate = true): void {
     const start = Math.max(0, frameIndex - 5);
     $('#step-history').textContent = trace.slice(start, frameIndex + 1).map((item) => `${item.step === 'load' ? 'Load' : item.step}: ${item.difference.bits}`).join(' → ');
   }
+  $('#playback-row').hidden = !flipped || staleInput;
+  $('#replay').toggleAttribute('disabled', frameIndex === 0 || !frame.enabled || !flipped || staleInput);
+  $('#run-on').toggleAttribute('disabled', !flipped || staleInput);
   $('#step-back').toggleAttribute('disabled', frameIndex === 0 || !flipped || staleInput);
   $('#step-forward').toggleAttribute('disabled', frameIndex === 120 || !flipped || staleInput);
   $('#play').toggleAttribute('disabled', frameIndex === 120 || !flipped || staleInput);
@@ -211,10 +339,17 @@ function renderFrame(animate = true): void {
   $('#renderer-used').textContent = scene.getStats().renderer === 'webgl'
     ? 'WebGL · 1,600 individual bits'
     : 'Canvas 2D fallback · same 1,600-bit model';
+  $('#flip-note').textContent = message.length ? `One bit turns ${flipDescription()}` : 'An empty message has no bit to flip.';
   setExperimentControlsDisabled(staleInput || message.length === 0);
   for (const step of STEP_NAMES) $<HTMLInputElement>(`#switch-${step}`).disabled = staleInput;
   renderDigests();
   updateViewText();
+}
+
+function flipDescription(): string {
+  if (message.length === 0) return '';
+  const byteIndex = Math.floor(flippedBit / 8);
+  return `${formatByte(message[byteIndex])} into ${formatByte(flipMessageBit(message, flippedBit)[byteIndex])}.`;
 }
 
 function renderDigests(): void {
@@ -243,6 +378,8 @@ function renderDigests(): void {
 
 function rebuild(options: { keepFlip: boolean; frame?: number }): void {
   clearResults();
+  pathStep = options.keepFlip ? 2 : 1;
+  if (!options.keepFlip) { finished.clear(); clearCards(); resetExplain(); }
   activeExperiment = 'single';
   staleInput = false;
   flipped = options.keepFlip && message.length > 0;
@@ -250,7 +387,7 @@ function rebuild(options: { keepFlip: boolean; frame?: number }): void {
   frameIndex = options.frame ?? 0;
   trace = buildTrace(message, message.length ? flippedBit : null, switches);
   realTrace = null;
-  rhoOwnsResult = true;
+  if (flipped) finished.add(1);
   renderFrame(false);
 }
 
@@ -277,6 +414,13 @@ function updateByteCount(): void {
 
 function retireForInput(): void {
   clearResults();
+  clearCards();
+  finished.clear();
+  resetExplain();
+  pathStep = 1;
+  endReplay();
+  $('#load-message').hidden = false;
+  $('#playback-row').hidden = true;
   staleInput = true;
   $('#digest-panel').hidden = true;
   $('#step-history').textContent = 'No current counts: the message has unapplied changes.';
@@ -288,7 +432,7 @@ function retireForInput(): void {
   updateFlipOptions();
   setExperimentControlsDisabled(true);
   for (const step of STEP_NAMES) $<HTMLInputElement>(`#switch-${step}`).disabled = true;
-  for (const id of ['#step-back', '#step-forward', '#play', '#run-all', '#jump-round', '#jump-button', '#mode-changes']) {
+  for (const id of ['#step-back', '#replay', '#step-forward', '#play', '#run-on', '#run-all', '#jump-round', '#jump-button', '#mode-changes']) {
     $(id).toggleAttribute('disabled', true);
   }
   updateViewText();
@@ -310,6 +454,7 @@ function applyMessage(event?: Event): void {
   message = next;
   flippedBit = 0;
   input.removeAttribute('aria-invalid');
+  $('#load-message').hidden = true;
   $('#message-status').textContent = `Loaded ${message.length} UTF-8 bytes.`;
   rebuild({ keepFlip: false });
   updateFlipOptions();
@@ -327,19 +472,30 @@ function setExperiment(off: StepName, round: number): void {
   rebuild({ keepFlip: true, frame: round * 5 });
   if (off === 'rho') scene.front();
   if (off === 'theta') {
-    const result = `Theta off · changed bits after rounds 1–5: ${[1, 2, 3, 4, 5].map((r) => trace[r * 5].difference.bits).join(', ')}.`;
+    const result = `Theta off · changed bits after rounds 1–5: ${[1, 2, 3, 4, 5].map((r) => trace[r * 5].difference.bits).join(', ')}. The change crawls.`;
     $('#theta-result').textContent = result;
-    $('#workspace-result').textContent = result;
+    setResult(result);
   }
-  // On a small screen the answers can start below the fold; the pinned block stays put.
-  if (off === 'rho') $('.prediction-buttons').scrollIntoView({ block: 'nearest' });
   if (off === 'pi') {
     const result = `Pi off after round 5: ${trace[25].difference.bits} changed bits. This view still spreads; it does not show a failure.`;
     $('#pi-result').textContent = result;
-    $('#workspace-result').textContent = result;
+    setResult(result);
   }
-  if (off === 'chi') compareChiPatterns();
-  if (off === 'iota') checkIotaSymmetry();
+  if (off === 'chi') {
+    const result = compareChiPatterns(switches);
+    $('#chi-result').textContent = result;
+    setResult(result);
+  }
+  if (off === 'iota') {
+    const result = checkIotaSymmetry(switches);
+    $('#iota-result').textContent = result;
+    setResult(result);
+  }
+  if (off === 'rho') openStep(3, '#prediction-question');
+  else {
+    scene.overview();
+    showWorkspace();
+  }
 }
 
 function runParityExperiment(): void {
@@ -349,39 +505,43 @@ function runParityExperiment(): void {
   switches = { ...ALL_STEPS_ON };
   updateSwitches();
   trace = buildStateDifferenceTrace(message, PARITY_PAIR, switches);
+  realTrace = null;
   flipped = message.length > 0;
   mode = 'changes';
   frameIndex = 1;
-  scene.overview();
-  const result = `Beat theta · completed rounds 1–5: ${PARITY_ROUNDS.join(', ')}. Theta leaves the two-bit first-round difference unchanged because the parity contributions cancel.`;
+  pathStep = 2;
+  const result = `Two bits · changed bits after rounds 1–5: ${PARITY_ROUNDS.join(', ')}. The column still holds an odd or even number of 1s, just as before, so theta does nothing extra in round 1. Later steps separate the two bits and the change takes off.`;
   $('#parity-result').textContent = result;
-  $('#workspace-result').textContent = result;
+  setResult(result);
+  scene.overview();
   renderFrame(false);
+  showWorkspace();
 }
 
-function compareChiPatterns(): void {
+function compareChiPatterns(steps: StepSwitches): string {
   const samples = ['alpha', 'bravo', 'charlie', 'delta', 'echo'];
   const patterns = new Set<string>();
   for (const sample of samples) {
-    const frames = buildTrace(encoder.encode(sample), 0, switches);
+    const frames = buildTrace(encoder.encode(sample), 0, steps);
     patterns.add(differenceKey(frames[120].a, frames[120].b));
   }
-  const result = switches.chi
-    ? `${patterns.size} unique final difference patterns across 5 messages with chi on.`
-    : `${patterns.size} unique final difference pattern across 5 messages with chi off: all five are identical. For this fixed flipped bit, the pattern is independent of the message.`;
-  $('#chi-result').textContent = result;
-  rhoOwnsResult = false;
-  $('#workspace-result').textContent = result;
+  return steps.chi
+    ? `Real SHA-3: ${patterns.size} different patterns across 5 messages. Which cubes change depends on the message.`
+    : `Chi off: ${patterns.size} pattern across 5 messages, all five identical. About half the bits change, but always the same ones, whatever the message says.`;
 }
 
-function checkIotaSymmetry(): void {
-  const commutes = iotaOffRotationCommutes(oneBlockState(message), switches);
-  const result = commutes
-    ? 'Equal: rotating every lane by 7 before all 24 rounds gives the same result as rotating after. Iota’s constants break this symmetry when switched on.'
-    : 'Not equal: the round constants break the whole-block rotational symmetry.';
-  $('#iota-result').textContent = result;
-  rhoOwnsResult = false;
-  $('#workspace-result').textContent = result;
+function checkIotaSymmetry(steps: StepSwitches): string {
+  return iotaOffRotationCommutes(oneBlockState(message), steps)
+    ? 'Equal: rotating every lane by 7 before all 24 rounds gives the same result as rotating after. The counts look normal, but a symmetry survives.'
+    : 'Real SHA-3: not equal. The round constants break the symmetry.';
+}
+
+/** The front-view question belongs to one run; a new message closes it again. */
+function resetExplain(): void {
+  $<HTMLTextAreaElement>('#front-answer').value = '';
+  $<HTMLButtonElement>('#front-compare').disabled = true;
+  $('#front-model').hidden = true;
+  $('#iota-real-result').hidden = true;
 }
 
 function setMode(next: 'bits' | 'changes'): void {
@@ -397,7 +557,12 @@ function bindControls(): void {
     flippedBit = Number((event.target as HTMLSelectElement).value);
     rebuild({ keepFlip: false });
   });
-  $('#flip-button').addEventListener('click', () => rebuild({ keepFlip: true }));
+  $('#flip-button').addEventListener('click', () => { rebuild({ keepFlip: true }); openStep(2, '#step-forward'); });
+  for (const step of [1, 2, 3, 4]) $(`#path-${step}`).addEventListener('click', () => openStep(step));
+  $('#path-next').addEventListener('click', () => openStep(3, '#try-rho'));
+  $('#rho-card-button').addEventListener('click', () => { showWorkspace(); openStep(3, '#path-3'); });
+  $('#replay').addEventListener('click', replayStep);
+  $('#run-on').addEventListener('click', () => { stopPlaying(); frameIndex = 25; renderFrame(false); });
   $('#mode-bits').addEventListener('click', () => setMode('bits'));
   $('#mode-changes').addEventListener('click', () => setMode('changes'));
   for (const step of STEP_NAMES) {
@@ -409,34 +574,44 @@ function bindControls(): void {
       rebuild({ keepFlip: true });
     });
   }
-  $('#step-back').addEventListener('click', () => { stopPlaying(); frameIndex = Math.max(0, frameIndex - 1); renderFrame(); });
+  $('#step-back').addEventListener('click', () => { stopPlaying(); frameIndex = Math.max(0, frameIndex - 1); renderFrame(false); });
   $('#step-forward').addEventListener('click', () => { stopPlaying(); frameIndex = Math.min(120, frameIndex + 1); renderFrame(); });
   $('#play').addEventListener('click', () => {
     if (playTimer !== null) { stopPlaying(); return; }
     $('#play').textContent = 'Pause';
     $('#play').setAttribute('aria-pressed', 'true');
-    playTimer = window.setInterval(() => {
-      if (frameIndex >= 120) { stopPlaying(); return; }
-      frameIndex += 1;
-      renderFrame();
-    }, 480);
+    playNext();
   });
-  $('#jump-button').addEventListener('click', () => { stopPlaying(); frameIndex = Number($<HTMLSelectElement>('#jump-round').value) * 5; renderFrame(); });
-  $('#run-all').addEventListener('click', () => { stopPlaying(); frameIndex = 120; renderFrame(); });
+  $('#jump-button').addEventListener('click', () => { stopPlaying(); frameIndex = Number($<HTMLSelectElement>('#jump-round').value) * 5; renderFrame(false); });
+  $('#run-all').addEventListener('click', () => { stopPlaying(); frameIndex = 120; renderFrame(false); });
   for (const step of STEP_NAMES) $(`#try-${step}`).addEventListener('click', () => setExperiment(step, step === 'theta' || step === 'rho' || step === 'pi' ? 5 : 24));
   $('#try-parity').addEventListener('click', runParityExperiment);
-  $('#chi-result-button').addEventListener('click', compareChiPatterns);
-  $('#iota-result-button').addEventListener('click', checkIotaSymmetry);
+  for (const [name, run] of [['chi', compareChiPatterns], ['iota', checkIotaSymmetry]] as const) {
+    $(`#${name}-real-button`).addEventListener('click', () => {
+      $(`#${name}-real-result`).textContent = run(ALL_STEPS_ON);
+      $(`#${name}-real-result`).hidden = false;
+    });
+  }
+  for (const name of ['front', 'chi']) {
+    const answer = $<HTMLTextAreaElement>(`#${name}-answer`);
+    answer.addEventListener('input', () => { $<HTMLButtonElement>(`#${name}-compare`).disabled = answer.value.trim().length < 3; });
+    $(`#${name}-compare`).addEventListener('click', () => {
+      $(`#${name}-model`).hidden = false;
+      $(`#${name}-model`).focus({ preventScroll: true });
+      $(`#${name}-model`).scrollIntoView({ block: 'nearest' });
+    });
+  }
   for (const answer of ['yes', 'no'] as const) {
     $(`#mixed-${answer}`).addEventListener('click', () => {
       mixedAnswer = answer;
-      rhoOwnsResult = true;
+      finished.add(3);
       $('#mixed-yes').setAttribute('aria-pressed', String(answer === 'yes'));
       $('#mixed-no').setAttribute('aria-pressed', String(answer === 'no'));
       $('#mixed-record').textContent = answer === 'yes'
-        ? 'Recorded: yes, it looked mixed from the front. The depth comparison is now visible; choose Side yourself.'
-        : 'Recorded: no, you were not convinced by the front. The depth comparison is now visible; inspect Side yourself.';
+        ? 'Recorded: yes, it looked mixed from the front.'
+        : 'Recorded: no, you were not convinced by the front.';
       renderFrame(false);
+      openStep(4, '#path-4');
     });
   }
   $('#front').addEventListener('click', () => scene.front());
@@ -459,11 +634,13 @@ function bindControls(): void {
     switches = { ...ALL_STEPS_ON };
     $<HTMLInputElement>('#message').value = DEFAULT_TEXT;
     updateSwitches();
+    $('#load-message').hidden = true;
     rebuild({ keepFlip: false });
     updateFlipOptions();
     updateByteCount();
     scene.overview();
     $('#message-status').textContent = 'Started over with the default message.';
+    openStep(1, '#path-1');
   });
 }
 
@@ -506,6 +683,7 @@ window.__seek = (frame: number, view?: 'front' | 'side' | 'overview') => {
 window.__INSIDE_SHA3_STATS__ = () => ({
   ...scene.getStats(), frameIndex, flipped, switches: { ...switches }, activeExperiment, mixedAnswer,
   difference: trace[frameIndex].difference, digestLabel: $('#digest-label').textContent,
+  pathStep, finished: [...finished].sort(), replayingBefore: replayTimer !== null,
 });
 window.__projectBit = (index: number) => scene.projectBit(index);
 window.__SCENE_READY__ = true;
