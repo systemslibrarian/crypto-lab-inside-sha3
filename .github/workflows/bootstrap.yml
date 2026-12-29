@@ -1,0 +1,36 @@
+name: Bootstrap verified Inside SHA-3 source
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  bootstrap:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: Verify and decode the source archive
+        run: |
+          cat .bootstrap/source.part-*.txt > /tmp/inside-sha3-source.b64
+          echo "5771c511733738bfe400d3ade7f3768622ae21fbb00d97e97f03e03bc91feefa  /tmp/inside-sha3-source.b64" | sha256sum --check
+          base64 -d /tmp/inside-sha3-source.b64 > /tmp/inside-sha3-source.tar.xz
+          echo "d2265f011e6fd5110eb6316c2569e54c12a2d73a9b4ddf6c2226533c0efda8b6  /tmp/inside-sha3-source.tar.xz" | sha256sum --check
+          tar -xJf /tmp/inside-sha3-source.tar.xz -C "$GITHUB_WORKSPACE"
+          rm -rf "$GITHUB_WORKSPACE/.bootstrap"
+          rm "$GITHUB_WORKSPACE/.github/workflows/bootstrap.yml"
+      - name: Commit verified source directly to main
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Build Inside SHA-3 teaching lab"
+          git push origin main
+          sleep 5
+          gh workflow run deploy.yml --repo "$GITHUB_REPOSITORY" --ref main
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
