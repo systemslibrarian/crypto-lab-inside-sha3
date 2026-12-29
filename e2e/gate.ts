@@ -696,10 +696,12 @@ export async function driveAllStates(page: Page, theme: string): Promise<void> {
 
   await page.locator('#try-rho').click();
   await expect(page.locator('#changed-positions')).toHaveText('25 / 25');
-  await expect(page.locator('#changed-slices')).toHaveText('5 / 64');
+  await expect(page.locator('#changed-slices')).toHaveText('? / 64');
   await expect(page.locator('#turn')).toHaveValue('0');
+  await scan(page, `${theme} rho-off front with concealed depth`);
   await page.locator('#mixed-yes').click();
   await expect(page.locator('#mixed-record')).toContainText('Recorded: yes');
+  await expect(page.locator('#changed-slices')).toHaveText('5 / 64');
   await scan(page, `${theme} rho-off front with recorded answer`);
 
   await page.locator('#side').click();
